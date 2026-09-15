@@ -1,21 +1,24 @@
 //! How an agent copes **without** SweepLoom vs **with** it.
 
+use crate::bench_support::naive_secret;
 use crate::classify::{
-    advise_context, classify_name, estimated_prompt_tokens_with_files, AiClass, ContextAdvice,
+    AiClass, ContextAdvice, advise_context, classify_name, estimated_prompt_tokens_with_files,
+    leaf_name,
 };
-use crate::gold::{GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH};
+use crate::gold::{
+    GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH, history_as_prompt_tax,
+};
 
 /// Substring classifier an agent improvises without SweepLoom.
+///
+/// Deliberately cruder than `classify_bench::classify_legacy`: no Sqlite, Log
+/// or Settings, and only three History names. The `without_wrong_class` count
+/// below depends on those gaps, so only the identical leaf split and secret
+/// rule are shared.
 fn classify_without(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if naive_secret(leaf) {
         AiClass::Secret
     } else if leaf.contains("cache") {
         AiClass::Cache
@@ -43,11 +46,7 @@ fn bench_ai_with_and_without_sweeploom() {
     );
     for leaf in GOLD_STORE {
         let dumped = leaf.bytes / 4;
-        let naive = if matches!(leaf.class, AiClass::Context | AiClass::History) {
-            leaf.bytes / 4
-        } else {
-            0
-        };
+        let naive = history_as_prompt_tax(leaf.class, leaf.bytes);
         let now = classify_name(leaf.name);
         let taxed = estimated_prompt_tokens_with_files(now, leaf.name, leaf.bytes, leaf.files);
         let guessed = classify_without(leaf.name);

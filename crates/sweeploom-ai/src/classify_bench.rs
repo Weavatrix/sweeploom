@@ -1,18 +1,18 @@
 //! Gold-set accuracy vs the previous substring rules, plus a microbench.
 
-use crate::classify::{AiClass, classify_name};
+use crate::bench_support::naive_secret;
+use crate::classify::{AiClass, classify_name, leaf_name};
 
 /// Snapshot of classify_name before the Secret/Cache/Context tightening.
+///
+/// Shares only the leaf split and the old secret rule with
+/// `with_without_bench::classify_without`; the Sqlite / Log / Settings and
+/// wider Cache / History branches below are what made it the *previous
+/// shipped* classifier rather than an agent's guess, so they stay frozen here.
 fn classify_legacy(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if naive_secret(leaf) {
         AiClass::Secret
     } else if leaf.ends_with(".sqlite")
         || leaf.ends_with(".sqlite3")

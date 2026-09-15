@@ -3,16 +3,7 @@
 use crate::classify::{
     AiClass, classify_name, estimated_prompt_tokens, estimated_prompt_tokens_with_files,
 };
-use crate::gold::{GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH};
-
-/// Old SweepLoom tax: History counted, no cap, every byte / 4.
-fn legacy_tax(class: AiClass, bytes: u64) -> u64 {
-    if matches!(class, AiClass::Context | AiClass::History) {
-        bytes / 4
-    } else {
-        0
-    }
-}
+use crate::gold::{GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH, history_as_prompt_tax};
 
 #[test]
 fn bench_token_context_weight() {
@@ -25,7 +16,7 @@ fn bench_token_context_weight() {
     eprintln!("--- always-on token tax (history is archive, dirs capped) ---");
     for leaf in GOLD_STORE {
         let now = classify_name(leaf.name);
-        let old = legacy_tax(leaf.class, leaf.bytes);
+        let old = history_as_prompt_tax(leaf.class, leaf.bytes);
         let new = estimated_prompt_tokens_with_files(now, leaf.name, leaf.bytes, leaf.files);
         legacy_visible += old;
         now_visible += new;

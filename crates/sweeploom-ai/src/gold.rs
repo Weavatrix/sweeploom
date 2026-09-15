@@ -109,6 +109,18 @@ pub struct GoldTax {
     pub with: u64,
 }
 
+/// Old SweepLoom tax: History billed as prompt, no cap, every byte / 4.
+///
+/// One definition for `gold_tax` and the WITHOUT side of every bench.
+#[must_use]
+pub(crate) const fn history_as_prompt_tax(class: AiClass, bytes: u64) -> u64 {
+    if matches!(class, AiClass::Context | AiClass::History) {
+        bytes / 4
+    } else {
+        0
+    }
+}
+
 /// Sum the gold store through the live classifier and caps.
 #[must_use]
 pub fn gold_tax() -> GoldTax {
@@ -118,9 +130,7 @@ pub fn gold_tax() -> GoldTax {
     for leaf in GOLD_STORE {
         let class = classify_name(leaf.name);
         dump += leaf.bytes / 4;
-        if matches!(class, AiClass::Context | AiClass::History) {
-            history_as_prompt += leaf.bytes / 4;
-        }
+        history_as_prompt += history_as_prompt_tax(class, leaf.bytes);
         with += estimated_prompt_tokens_with_files(class, leaf.name, leaf.bytes, leaf.files);
     }
     GoldTax {
