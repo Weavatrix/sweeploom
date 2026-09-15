@@ -343,24 +343,38 @@ pub fn explain_candidate(root: &Path, id: u64) -> Option<CandidateView> {
         .into_iter()
         .find(|item| item.id == id)
         .or_else(|| {
-            list_ai_stores()
-                .into_iter()
-                .flat_map(|store| store.entries)
-                .find(|item| item.id == id)
-                .map(|item| CandidateView {
-                    id: item.id,
-                    title: item.relative.clone(),
-                    path: item.relative,
-                    logical_bytes: item.logical_bytes,
-                    selected: false,
-                    blocked: !item.can_clean,
-                    deletion: if item.can_clean {
-                        "PermanentGenerated".to_owned()
-                    } else {
-                        "InspectOnly".to_owned()
-                    },
-                })
+            list_ai_stores().into_iter().find_map(|store| {
+                store
+                    .entries
+                    .into_iter()
+                    .find(|item| item.id == id)
+                    .map(|item| ai_child_candidate(&store.path, item))
+            })
         })
+}
+
+/// Present one AI store child as a cleanup candidate.
+///
+/// `item.relative` is relative to the store root, so the candidate path is
+/// `store_path` joined with it; a bare relative path would point nowhere.
+fn ai_child_candidate(store_path: &str, item: AiChildView) -> CandidateView {
+    let path = Path::new(store_path)
+        .join(item.relative.replace('/', std::path::MAIN_SEPARATOR_STR))
+        .display()
+        .to_string();
+    CandidateView {
+        id: item.id,
+        title: item.relative,
+        path,
+        logical_bytes: item.logical_bytes,
+        selected: false,
+        blocked: !item.can_clean,
+        deletion: if item.can_clean {
+            "PermanentGenerated".to_owned()
+        } else {
+            "InspectOnly".to_owned()
+        },
+    }
 }
 
 /// Browser process pressure. Tab counts only with a fresh companion.
@@ -518,6 +532,35 @@ mod tests {
         assert!(!report.ok);
         assert_eq!(report.deleted, 0);
         assert!(report.error.as_deref().unwrap_or("").contains("confirm=true"));
+    }
+
+    #[test]
+    fn explain_ai_child_reports_path_under_store_root() {
+        let store = std::env::temp_dir().join(".claude");
+        let store_path = store.display().to_string();
+        let found = ai_child_candidate(
+            &store_path,
+            AiChildView {
+                id: 21_003,
+                class: "History".to_owned(),
+                relative: "projects/demo".to_owned(),
+                logical_bytes: 42,
+                file_count: 3,
+                prompt_tokens: 0,
+                advice: String::new(),
+                can_clean: false,
+            },
+        );
+        assert_eq!(found.id, 21_003);
+        assert_eq!(found.title, "projects/demo");
+        assert_eq!(
+            Path::new(&found.path),
+            store.join("projects").join("demo"),
+            "explain_candidate must return the absolute path under the store root, got {}",
+            found.path
+        );
+        assert!(!found.selected);
+        assert_eq!(found.deletion, "InspectOnly");
     }
 
     #[test]
