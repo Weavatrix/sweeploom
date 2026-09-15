@@ -26,15 +26,14 @@ pub fn run() {
         .duration_since(UNIX_EPOCH)
         .map(|item| u64::try_from(item.as_millis()).unwrap_or(0))
         .unwrap_or(0);
-    let stored = load_snapshot(&locations.app_data)
-        .ok()
-        .flatten()
-        .filter(|item| item.is_fresh(now_ms));
-    pressure.companion_connected = stored.is_some();
+    let stored = load_snapshot(&locations.app_data).ok().flatten();
+    pressure.companion_connected = stored.as_ref().is_some_and(|item| item.is_fresh(now_ms));
     println!(
         "companion={} hosts={} rss={}",
         if pressure.companion_connected {
             "connected"
+        } else if stored.is_some() {
+            "stale"
         } else {
             "disconnected"
         },
@@ -43,9 +42,10 @@ pub fn run() {
     );
     match stored {
         Some(item) => println!(
-            "tabs={} discard_suggestions={}",
+            "tabs={} discard_suggestions={} written_ms={}",
             item.tabs.tabs.len(),
-            item.tabs.discard_count(now_ms)
+            item.tabs.discard_count(now_ms),
+            item.written_unix_ms
         ),
         None => println!("tab lastAccessed unavailable without the companion; not shown as zero"),
     }
