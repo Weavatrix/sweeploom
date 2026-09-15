@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "sweeploom": {
+      "command": "cargo",
+      "args": [
+        "run",
+        "-q",
+        "--manifest-path",
+        "${workspaceFolder}/Cargo.toml",
+        "-p",
+        "sweeploom",
+        "--",
+        "mcp"
+      ]
+    }
+  }
+}
