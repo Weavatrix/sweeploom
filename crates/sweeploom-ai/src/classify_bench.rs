@@ -1,18 +1,12 @@
 //! Gold-set accuracy vs the previous substring rules, plus a microbench.
 
-use crate::classify::{AiClass, classify_name};
+use crate::classify::{AiClass, classify_name, leaf_name, naive_secret_match};
 
 /// Snapshot of classify_name before the Secret/Cache/Context tightening.
 fn classify_legacy(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if naive_secret_match(leaf) {
         AiClass::Secret
     } else if leaf.ends_with(".sqlite")
         || leaf.ends_with(".sqlite3")

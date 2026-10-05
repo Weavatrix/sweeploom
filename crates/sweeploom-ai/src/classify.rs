@@ -178,6 +178,19 @@ fn is_secret(leaf: &str) -> bool {
     false
 }
 
+/// Plain substring rule predating the `is_secret` tightening above.
+///
+/// Shared by the `classify_legacy` and `classify_without` bench snapshots so
+/// their old/naive Secret detection stays defined in exactly one place.
+pub(crate) fn naive_secret_match(leaf: &str) -> bool {
+    leaf.contains("credential")
+        || leaf.contains("secret")
+        || leaf.contains("token")
+        || leaf.contains("password")
+        || leaf.contains(".auth")
+        || leaf == "auth.json"
+}
+
 fn is_sqlite(leaf: &str) -> bool {
     leaf.ends_with(".sqlite")
         || leaf.ends_with(".sqlite3")
@@ -232,7 +245,9 @@ fn is_settings(leaf: &str) -> bool {
         || matches!(leaf, "argv.json" | "mcp.json" | ".mcp.json")
 }
 
-fn leaf_name(name: &str) -> String {
+/// Lowercased last path segment. Shared by the live classifier and the
+/// legacy/naive bench snapshots so leaf extraction stays defined once.
+pub(crate) fn leaf_name(name: &str) -> String {
     name.replace('\\', "/")
         .rsplit('/')
         .next()

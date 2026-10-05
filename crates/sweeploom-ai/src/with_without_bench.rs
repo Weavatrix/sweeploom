@@ -1,21 +1,16 @@
 //! How an agent copes **without** SweepLoom vs **with** it.
 
 use crate::classify::{
-    advise_context, classify_name, estimated_prompt_tokens_with_files, AiClass, ContextAdvice,
+    advise_context, classify_name, estimated_prompt_tokens_with_files, leaf_name,
+    naive_secret_match, AiClass, ContextAdvice,
 };
 use crate::gold::{GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH};
 
 /// Substring classifier an agent improvises without SweepLoom.
 fn classify_without(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if naive_secret_match(leaf) {
         AiClass::Secret
     } else if leaf.contains("cache") {
         AiClass::Cache
