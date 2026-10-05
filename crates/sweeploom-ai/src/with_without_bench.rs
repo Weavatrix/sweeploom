@@ -3,28 +3,8 @@
 use crate::classify::{
     advise_context, classify_name, estimated_prompt_tokens_with_files, AiClass, ContextAdvice,
 };
+use crate::classify_legacy::classify_legacy;
 use crate::gold::{GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH};
-
-/// Substring classifier an agent improvises without SweepLoom.
-fn classify_without(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
-        AiClass::Secret
-    } else if leaf.contains("cache") {
-        AiClass::Cache
-    } else if leaf.ends_with(".jsonl") || matches!(leaf, "history" | "projects" | "sessions") {
-        AiClass::History
-    } else {
-        AiClass::Other
-    }
-}
 
 #[test]
 fn bench_ai_with_and_without_sweeploom() {
@@ -50,7 +30,7 @@ fn bench_ai_with_and_without_sweeploom() {
         };
         let now = classify_name(leaf.name);
         let taxed = estimated_prompt_tokens_with_files(now, leaf.name, leaf.bytes, leaf.files);
-        let guessed = classify_without(leaf.name);
+        let guessed = classify_legacy(leaf.name);
         dump += dumped;
         history_as_prompt += naive;
         with += taxed;
@@ -103,6 +83,6 @@ fn bench_ai_with_and_without_sweeploom() {
     assert_eq!(with, GOLD_WITH);
     assert_eq!(agents_md, ContextAdvice::Keep);
     assert_eq!(stale_skills, ContextAdvice::SuggestPark);
-    assert_ne!(classify_without("AGENTS.md"), AiClass::Context);
-    assert_eq!(classify_without("password-reset.md"), AiClass::Secret);
+    assert_ne!(classify_legacy("AGENTS.md"), AiClass::Context);
+    assert_eq!(classify_legacy("password-reset.md"), AiClass::Secret);
 }
