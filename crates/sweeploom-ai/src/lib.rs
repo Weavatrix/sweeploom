@@ -57,6 +57,9 @@ pub fn discover_stores(locations: &UserLocations) -> Vec<AiStore> {
 mod inventory_tests;
 
 #[cfg(test)]
+mod classify_baseline;
+
+#[cfg(test)]
 mod classify_bench;
 
 #[cfg(test)]
