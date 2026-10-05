@@ -104,14 +104,8 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<
     let mut index = 0;
     while index < items.len() {
         match items[index].as_str() {
-            "--free-ram" => {
-                index += 1;
-                free_ram = items.get(index).and_then(|item| item.parse().ok());
-            }
-            "--reduce-cpu" => {
-                index += 1;
-                reduce_cpu = items.get(index).and_then(|item| item.parse().ok());
-            }
+            "--free-ram" => free_ram = take_value(&items, &mut index),
+            "--reduce-cpu" => reduce_cpu = take_value(&items, &mut index),
             "--quiet" => quiet = true,
             other => {
                 eprintln!("unknown sessions flag: {other}");
@@ -121,6 +115,22 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<
         index += 1;
     }
     (free_ram, reduce_cpu, quiet)
+}
+
+/// Read the number after `items[*index]`, advancing `index` only when one is
+/// there. A following `--flag` is left for the loop instead of being eaten as
+/// this flag's value.
+fn take_value<T: std::str::FromStr>(items: &[String], index: &mut usize) -> Option<T> {
+    let flag = items[*index].clone();
+    let Some(raw) = items.get(*index + 1).filter(|item| !item.starts_with("--")) else {
+        eprintln!("{flag} needs a number; ignoring it");
+        return None;
+    };
+    *index += 1;
+    raw.parse().ok().or_else(|| {
+        eprintln!("{flag} needs a number, got {raw}; ignoring it");
+        None
+    })
 }
 
 #[cfg(test)]
@@ -144,6 +154,18 @@ mod tests {
                 .into_iter()
             ),
             (None, Some(20.0), true)
+        );
+    }
+
+    #[test]
+    fn value_flag_without_a_number_keeps_the_next_flag() {
+        assert_eq!(
+            parse(["--free-ram".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
+        );
+        assert_eq!(
+            parse(["--reduce-cpu".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
         );
     }
 }
