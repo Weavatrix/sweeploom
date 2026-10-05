@@ -14,7 +14,13 @@ use sweeploom_session::{
 use crate::bytes::format_bytes;
 
 pub fn run(args: impl Iterator<Item = String>) {
-    let (free_ram, reduce_cpu, quiet) = parse(args);
+    let (free_ram, reduce_cpu, quiet) = match parse(args) {
+        Ok(plan) => plan,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    };
     let mut sampler = ProcessSampler::new();
     let mut snapshot = sampler.refresh(Duration::from_millis(200));
     snapshot.resolve_parents();
@@ -96,7 +102,9 @@ fn planned_ids(
     ids
 }
 
-pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<f32>, bool) {
+pub(crate) fn parse(
+    args: impl Iterator<Item = String>,
+) -> Result<(Option<f64>, Option<f32>, bool), String> {
     let items: Vec<String> = args.collect();
     let mut free_ram = None;
     let mut reduce_cpu = None;
@@ -105,22 +113,32 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<
     while index < items.len() {
         match items[index].as_str() {
             "--free-ram" => {
-                index += 1;
-                free_ram = items.get(index).and_then(|item| item.parse().ok());
+                free_ram = Some(parse_flag_value(&items, &mut index, "--free-ram")?);
             }
             "--reduce-cpu" => {
-                index += 1;
-                reduce_cpu = items.get(index).and_then(|item| item.parse().ok());
+                reduce_cpu = Some(parse_flag_value(&items, &mut index, "--reduce-cpu")?);
             }
             "--quiet" => quiet = true,
-            other => {
-                eprintln!("unknown sessions flag: {other}");
-                std::process::exit(2);
-            }
+            other => return Err(format!("unknown sessions flag: {other}")),
         }
         index += 1;
     }
-    (free_ram, reduce_cpu, quiet)
+    Ok((free_ram, reduce_cpu, quiet))
+}
+
+fn parse_flag_value<T: std::str::FromStr>(
+    items: &[String],
+    index: &mut usize,
+    flag: &str,
+) -> Result<T, String> {
+    let value = items.get(*index + 1).map(String::as_str).unwrap_or("");
+    if value.is_empty() || value.starts_with('-') {
+        return Err(format!("missing value for {flag}"));
+    }
+    *index += 1;
+    value
+        .parse()
+        .map_err(|_| format!("invalid {flag} value: {value}"))
 }
 
 #[cfg(test)]
@@ -129,9 +147,12 @@ mod tests {
 
     #[test]
     fn parses_plan_flags() {
-        assert_eq!(parse(["--quiet".to_owned()].into_iter()), (None, None, true));
         assert_eq!(
-            parse(["--free-ram".to_owned(), "4".to_owned()].into_iter()),
+            parse(["--quiet".to_owned()].into_iter()).unwrap(),
+            (None, None, true)
+        );
+        assert_eq!(
+            parse(["--free-ram".to_owned(), "4".to_owned()].into_iter()).unwrap(),
             (Some(4.0), None, false)
         );
         assert_eq!(
@@ -142,8 +163,41 @@ mod tests {
                     "--quiet".to_owned()
                 ]
                 .into_iter()
-            ),
+            )
+            .unwrap(),
             (None, Some(20.0), true)
+        );
+    }
+
+    #[test]
+    fn missing_flag_value_does_not_swallow_the_next_flag() {
+        // Failure mode: `--free-ram` used to consume `--quiet` as its GB token.
+        // `parse()` failed, quiet stayed false, and the quiet plan never ran.
+        let err = parse(["--free-ram".to_owned(), "--quiet".to_owned()].into_iter())
+            .expect_err("must not treat --quiet as a --free-ram value");
+        assert!(
+            err.contains("--free-ram"),
+            "error should name the flag that is missing a value: {err}"
+        );
+
+        // `--free-ram --reduce-cpu 20` used to skip `--reduce-cpu` as a bad
+        // number, then treat `20` as an unknown flag and abort.
+        let err = parse(
+            [
+                "--free-ram".to_owned(),
+                "--reduce-cpu".to_owned(),
+                "20".to_owned(),
+            ]
+            .into_iter(),
+        )
+        .expect_err("must not consume --reduce-cpu as a RAM value");
+        assert!(
+            err.contains("--free-ram"),
+            "error should name the flag that is missing a value: {err}"
+        );
+        assert!(
+            !err.contains("unknown"),
+            "must not report 20 as an unknown flag: {err}"
         );
     }
 }
