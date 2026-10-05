@@ -20,6 +20,8 @@ use sweeploom_session::{
 };
 use sweeploom_storage::{scan_inventory, InventoryLimits};
 
+use crate::bytes::free_ram_gb_to_bytes;
+
 /// Live session row. Command lines are omitted on purpose.
 #[derive(Clone, Debug, Serialize)]
 pub struct SessionView {
@@ -492,7 +494,7 @@ fn planned_ids(
     }
     let mut ids = Vec::new();
     if let Some(gb) = free_ram_gb {
-        ids.extend(plan_free_ram(sessions, (gb * 1_000_000_000.0) as u64));
+        ids.extend(plan_free_ram(sessions, free_ram_gb_to_bytes(gb)));
     }
     if let Some(cpu) = reduce_cpu {
         for id in plan_reduce_cpu(sessions, cpu) {

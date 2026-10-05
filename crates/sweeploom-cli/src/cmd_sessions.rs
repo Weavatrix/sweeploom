@@ -11,7 +11,7 @@ use sweeploom_session::{
     sessions_from_snapshot,
 };
 
-use crate::bytes::format_bytes;
+use crate::bytes::{format_bytes, free_ram_gb_to_bytes};
 
 pub fn run(args: impl Iterator<Item = String>) {
     let (free_ram, reduce_cpu, quiet) = parse(args);
@@ -84,7 +84,7 @@ fn planned_ids(
     }
     let mut ids = Vec::new();
     if let Some(gb) = free_ram {
-        ids.extend(plan_free_ram(sessions, (gb * 1_000_000_000.0) as u64));
+        ids.extend(plan_free_ram(sessions, free_ram_gb_to_bytes(gb)));
     }
     if let Some(cpu) = reduce_cpu {
         for id in plan_reduce_cpu(sessions, cpu) {
