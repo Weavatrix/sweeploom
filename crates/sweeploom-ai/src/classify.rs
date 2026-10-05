@@ -240,6 +240,73 @@ fn leaf_name(name: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Naive secret heuristic (legacy + without-SweepLoom). Differs from [`is_secret`].
+fn naive_secret_leaf(leaf: &str) -> bool {
+    leaf.contains("credential")
+        || leaf.contains("secret")
+        || leaf.contains("token")
+        || leaf.contains("password")
+        || leaf.contains(".auth")
+        || leaf == "auth.json"
+}
+
+/// Cache rules before segment-aware [`is_cache`].
+fn legacy_cache_leaf(leaf: &str) -> bool {
+    matches!(
+        leaf,
+        "cache"
+            | "caches"
+            | "cacheddata"
+            | "tmp"
+            | "temp"
+            | "statsig"
+            | "mcp-needs-auth-cache.json"
+    ) || leaf.contains("cache")
+}
+
+/// Settings rules before `mcp.json` was classified as settings.
+fn legacy_settings_leaf(leaf: &str) -> bool {
+    leaf.contains("settings") || leaf.contains("config") || leaf == "argv.json"
+}
+
+/// Snapshot of [`classify_name`] before Secret/Cache/Context tightening (bench only).
+#[cfg(test)]
+pub(crate) fn classify_name_legacy(name: &str) -> AiClass {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if naive_secret_leaf(leaf) {
+        AiClass::Secret
+    } else if is_sqlite(leaf) {
+        AiClass::Sqlite
+    } else if legacy_cache_leaf(leaf) {
+        AiClass::Cache
+    } else if is_log(leaf) {
+        AiClass::Log
+    } else if is_history(leaf) {
+        AiClass::History
+    } else if legacy_settings_leaf(leaf) {
+        AiClass::Settings
+    } else {
+        AiClass::Other
+    }
+}
+
+/// Substring classifier an agent improvises without SweepLoom (bench only).
+#[cfg(test)]
+pub(crate) fn classify_name_without_sweeploom(name: &str) -> AiClass {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if naive_secret_leaf(leaf) {
+        AiClass::Secret
+    } else if leaf.contains("cache") {
+        AiClass::Cache
+    } else if leaf.ends_with(".jsonl") || matches!(leaf, "history" | "projects" | "sessions") {
+        AiClass::History
+    } else {
+        AiClass::Other
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -271,6 +338,20 @@ mod tests {
         assert_eq!(classify_name("remote-settings.json"), AiClass::Settings);
         assert!(!AiClass::History.can_clean());
         assert!(!AiClass::Settings.can_clean());
+    }
+
+    #[test]
+    fn bench_classifiers_share_leaf_and_naive_secret_only() {
+        assert!(naive_secret_leaf("password-reset.md"));
+        assert!(!is_secret("password-reset.md"));
+        assert_eq!(leaf_name("foo\\Bar\\AGENTS.md"), "agents.md");
+        assert_ne!(classify_name_without_sweeploom("AGENTS.md"), AiClass::Context);
+        assert_eq!(
+            classify_name_without_sweeploom("password-reset.md"),
+            AiClass::Secret
+        );
+        assert_eq!(classify_name("cachet.json"), AiClass::Other);
+        assert_eq!(classify_name_legacy("cachet.json"), AiClass::Cache);
     }
 
     #[test]

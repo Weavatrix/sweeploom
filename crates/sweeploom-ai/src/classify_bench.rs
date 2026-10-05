@@ -1,58 +1,6 @@
 //! Gold-set accuracy vs the previous substring rules, plus a microbench.
 
-use crate::classify::{AiClass, classify_name};
-
-/// Snapshot of classify_name before the Secret/Cache/Context tightening.
-fn classify_legacy(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
-        AiClass::Secret
-    } else if leaf.ends_with(".sqlite")
-        || leaf.ends_with(".sqlite3")
-        || leaf.ends_with(".db")
-        || leaf.ends_with(".db-wal")
-        || leaf.ends_with(".db-shm")
-        || leaf.ends_with(".vscdb")
-        || leaf.contains(".vscdb")
-    {
-        AiClass::Sqlite
-    } else if matches!(
-        leaf,
-        "cache"
-            | "caches"
-            | "cacheddata"
-            | "tmp"
-            | "temp"
-            | "statsig"
-            | "mcp-needs-auth-cache.json"
-    ) || leaf.contains("cache")
-    {
-        AiClass::Cache
-    } else if matches!(
-        leaf,
-        "log" | "logs" | "debug" | ".last-cleanup" | ".last-update-result.json"
-    ) || leaf.ends_with(".log")
-    {
-        AiClass::Log
-    } else if matches!(
-        leaf,
-        "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
-    ) || leaf.ends_with(".jsonl")
-    {
-        AiClass::History
-    } else if leaf.contains("settings") || leaf.contains("config") || leaf == "argv.json" {
-        AiClass::Settings
-    } else {
-        AiClass::Other
-    }
-}
+use crate::classify::{classify_name, classify_name_legacy, AiClass};
 
 const GOLD: &[(&str, AiClass)] = &[
     (".credentials.json", AiClass::Secret),
@@ -103,9 +51,9 @@ fn false_clean_on_secret(classify: fn(&str) -> AiClass) -> usize {
 
 #[test]
 fn bench_classify_accuracy_and_speed() {
-    let old = hits(classify_legacy);
+    let old = hits(classify_name_legacy);
     let new = hits(classify_name);
-    let old_leak = false_clean_on_secret(classify_legacy);
+    let old_leak = false_clean_on_secret(classify_name_legacy);
     let new_leak = false_clean_on_secret(classify_name);
     eprintln!(
         "classify gold {}/{}  legacy {}/{}  secret-false-clean legacy={} now={}",
@@ -117,7 +65,7 @@ fn bench_classify_accuracy_and_speed() {
         new_leak
     );
     for (name, gold) in GOLD {
-        let was = classify_legacy(name);
+        let was = classify_name_legacy(name);
         let now = classify_name(name);
         if was != now {
             eprintln!("  delta {name}: {was:?} -> {now:?} (gold {gold:?})");
