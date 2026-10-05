@@ -60,6 +60,9 @@ mod inventory_tests;
 mod classify_bench;
 
 #[cfg(test)]
+mod naive_classify;
+
+#[cfg(test)]
 mod token_bench;
 
 #[cfg(test)]

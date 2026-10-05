@@ -4,27 +4,10 @@ use crate::classify::{
     advise_context, classify_name, estimated_prompt_tokens_with_files, AiClass, ContextAdvice,
 };
 use crate::gold::{GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH};
-
-/// Substring classifier an agent improvises without SweepLoom.
-fn classify_without(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
-        AiClass::Secret
-    } else if leaf.contains("cache") {
-        AiClass::Cache
-    } else if leaf.ends_with(".jsonl") || matches!(leaf, "history" | "projects" | "sessions") {
-        AiClass::History
-    } else {
-        AiClass::Other
-    }
-}
+// Substring classifier an agent improvises without SweepLoom.
+// Shared with classify_bench so both benches drive off one naive baseline
+// instead of two copies that could quietly drift apart.
+use crate::naive_classify::naive_classify as classify_without;
 
 #[test]
 fn bench_ai_with_and_without_sweeploom() {
