@@ -134,6 +134,59 @@ pub fn advise_context(relative: &str, class: AiClass, idle: Option<Duration>) ->
     ContextAdvice::Keep
 }
 
+/// Substring classifier from before Secret/Cache/Context tightening. Bench baseline only.
+#[must_use]
+pub(crate) fn classify_legacy(name: &str) -> AiClass {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if leaf.contains("credential")
+        || leaf.contains("secret")
+        || leaf.contains("token")
+        || leaf.contains("password")
+        || leaf.contains(".auth")
+        || leaf == "auth.json"
+    {
+        AiClass::Secret
+    } else if leaf.ends_with(".sqlite")
+        || leaf.ends_with(".sqlite3")
+        || leaf.ends_with(".db")
+        || leaf.ends_with(".db-wal")
+        || leaf.ends_with(".db-shm")
+        || leaf.ends_with(".vscdb")
+        || leaf.contains(".vscdb")
+    {
+        AiClass::Sqlite
+    } else if matches!(
+        leaf,
+        "cache"
+            | "caches"
+            | "cacheddata"
+            | "tmp"
+            | "temp"
+            | "statsig"
+            | "mcp-needs-auth-cache.json"
+    ) || leaf.contains("cache")
+    {
+        AiClass::Cache
+    } else if matches!(
+        leaf,
+        "log" | "logs" | "debug" | ".last-cleanup" | ".last-update-result.json"
+    ) || leaf.ends_with(".log")
+    {
+        AiClass::Log
+    } else if matches!(
+        leaf,
+        "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
+    ) || leaf.ends_with(".jsonl")
+    {
+        AiClass::History
+    } else if leaf.contains("settings") || leaf.contains("config") || leaf == "argv.json" {
+        AiClass::Settings
+    } else {
+        AiClass::Other
+    }
+}
+
 /// Classify a relative path or file name. Metadata only.
 #[must_use]
 pub fn classify_name(name: &str) -> AiClass {
