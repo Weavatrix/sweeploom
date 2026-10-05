@@ -105,12 +105,22 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<
     while index < items.len() {
         match items[index].as_str() {
             "--free-ram" => {
-                index += 1;
-                free_ram = items.get(index).and_then(|item| item.parse().ok());
+                let value_index = index + 1;
+                if let Some(item) = items.get(value_index) {
+                    if !item.starts_with('-') {
+                        free_ram = item.parse().ok();
+                        index = value_index;
+                    }
+                }
             }
             "--reduce-cpu" => {
-                index += 1;
-                reduce_cpu = items.get(index).and_then(|item| item.parse().ok());
+                let value_index = index + 1;
+                if let Some(item) = items.get(value_index) {
+                    if !item.starts_with('-') {
+                        reduce_cpu = item.parse().ok();
+                        index = value_index;
+                    }
+                }
             }
             "--quiet" => quiet = true,
             other => {
@@ -144,6 +154,18 @@ mod tests {
                 .into_iter()
             ),
             (None, Some(20.0), true)
+        );
+    }
+
+    #[test]
+    fn value_flags_do_not_consume_following_flags() {
+        assert_eq!(
+            parse(["--free-ram".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
+        );
+        assert_eq!(
+            parse(["--reduce-cpu".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
         );
     }
 }
