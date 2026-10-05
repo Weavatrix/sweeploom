@@ -13,7 +13,8 @@ use sweeploom_platform::UserLocations;
 
 pub use classify::{
     AiClass, ContextAdvice, advise_context, classify_name, estimated_prompt_tokens,
-    estimated_prompt_tokens_with_files,
+    estimated_prompt_tokens_with_files, has_segment, is_cache, is_context, is_history,
+    is_log, is_secret, is_settings, is_sqlite, leaf_name,
 };
 pub use gold::{
     gold_tax, GoldLeaf, GoldTax, GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH,

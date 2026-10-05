@@ -1,27 +1,14 @@
 //! Gold-set accuracy vs the previous substring rules, plus a microbench.
 
-use crate::classify::{AiClass, classify_name};
+use crate::classify::{AiClass, classify_name, is_cache, is_history, is_log, is_secret, is_settings, is_sqlite, leaf_name};
 
 /// Snapshot of classify_name before the Secret/Cache/Context tightening.
 fn classify_legacy(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if is_secret(leaf) {
         AiClass::Secret
-    } else if leaf.ends_with(".sqlite")
-        || leaf.ends_with(".sqlite3")
-        || leaf.ends_with(".db")
-        || leaf.ends_with(".db-wal")
-        || leaf.ends_with(".db-shm")
-        || leaf.ends_with(".vscdb")
-        || leaf.contains(".vscdb")
-    {
+    } else if is_sqlite(leaf) {
         AiClass::Sqlite
     } else if matches!(
         leaf,
@@ -32,22 +19,14 @@ fn classify_legacy(name: &str) -> AiClass {
             | "temp"
             | "statsig"
             | "mcp-needs-auth-cache.json"
-    ) || leaf.contains("cache")
+    ) || is_cache(leaf)
     {
         AiClass::Cache
-    } else if matches!(
-        leaf,
-        "log" | "logs" | "debug" | ".last-cleanup" | ".last-update-result.json"
-    ) || leaf.ends_with(".log")
-    {
+    } else if is_log(leaf) {
         AiClass::Log
-    } else if matches!(
-        leaf,
-        "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
-    ) || leaf.ends_with(".jsonl")
-    {
+    } else if is_history(leaf) {
         AiClass::History
-    } else if leaf.contains("settings") || leaf.contains("config") || leaf == "argv.json" {
+    } else if is_settings(leaf) {
         AiClass::Settings
     } else {
         AiClass::Other
