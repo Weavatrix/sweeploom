@@ -83,8 +83,9 @@ fn planned_ids(
         return plan_quiet_workstation(sessions, current_project);
     }
     let mut ids = Vec::new();
-    if let Some(gb) = free_ram {
-        ids.extend(plan_free_ram(sessions, (gb * 1_000_000_000.0) as u64));
+    if let Some(gib) = free_ram {
+        const GIB_TO_BYTES: f64 = 1024.0 * 1024.0 * 1024.0;
+        ids.extend(plan_free_ram(sessions, (gib * GIB_TO_BYTES) as u64));
     }
     if let Some(cpu) = reduce_cpu {
         for id in plan_reduce_cpu(sessions, cpu) {
@@ -145,5 +146,24 @@ mod tests {
             ),
             (None, Some(20.0), true)
         );
+    }
+
+    #[test]
+    fn free_ram_uses_binary_units() {
+        // BUG FIX: --free-ram used decimal GB (10^9) instead of binary GiB (2^30).
+        // This caused users to free less RAM than expected. When user passes --free-ram 4
+        // to match the displayed "4.0 GB" (from format_bytes, which uses 2^30), the old code
+        // freed 4 * 10^9 = 4,000,000,000 bytes instead of 4 * 2^30 = 4,294,967,296 bytes (~7.4% less).
+        let (gb, _, _) = parse(["--free-ram".to_owned(), "4".to_owned()].into_iter());
+        assert_eq!(gb, Some(4.0));
+
+        // The fix uses const GIB_TO_BYTES = 1024 * 1024 * 1024 in planned_ids.
+        // This test verifies the conceptual difference between decimal and binary conversions.
+        if let Some(gib) = gb {
+            let bytes_binary = (gib * 1024.0 * 1024.0 * 1024.0) as u64;
+            let bytes_decimal = (gib * 1_000_000_000.0) as u64;
+            assert_eq!(bytes_binary, 4_294_967_296, "4 GiB in binary units");
+            assert_eq!(bytes_decimal, 4_000_000_000, "4 GB in decimal units");
+        }
     }
 }

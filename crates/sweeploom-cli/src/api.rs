@@ -491,8 +491,9 @@ fn planned_ids(
         return plan_quiet_workstation(sessions, current_project);
     }
     let mut ids = Vec::new();
-    if let Some(gb) = free_ram_gb {
-        ids.extend(plan_free_ram(sessions, (gb * 1_000_000_000.0) as u64));
+    if let Some(gib) = free_ram_gb {
+        const GIB_TO_BYTES: f64 = 1024.0 * 1024.0 * 1024.0;
+        ids.extend(plan_free_ram(sessions, (gib * GIB_TO_BYTES) as u64));
     }
     if let Some(cpu) = reduce_cpu {
         for id in plan_reduce_cpu(sessions, cpu) {
