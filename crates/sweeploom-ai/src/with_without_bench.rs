@@ -1,21 +1,16 @@
 //! How an agent copes **without** SweepLoom vs **with** it.
 
 use crate::classify::{
-    advise_context, classify_name, estimated_prompt_tokens_with_files, AiClass, ContextAdvice,
+    advise_context, classify_legacy, classify_name, estimated_prompt_tokens_with_files,
+    is_secret_legacy, leaf_name, AiClass, ContextAdvice,
 };
 use crate::gold::{GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH};
 
 /// Substring classifier an agent improvises without SweepLoom.
 fn classify_without(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if is_secret_legacy(leaf) {
         AiClass::Secret
     } else if leaf.contains("cache") {
         AiClass::Cache
@@ -24,6 +19,41 @@ fn classify_without(name: &str) -> AiClass {
     } else {
         AiClass::Other
     }
+}
+
+/// Locked outputs of the pre-share `classify_without` body.
+const WITHOUT_LOCKED: &[(&str, AiClass)] = &[
+    ("AGENTS.md", AiClass::Other),
+    ("always-on.mdc", AiClass::Other),
+    ("skills", AiClass::Other),
+    ("plugins", AiClass::Other),
+    ("rules", AiClass::Other),
+    ("history.jsonl", AiClass::History),
+    ("projects", AiClass::History),
+    ("archived_sessions", AiClass::Other),
+    ("cache", AiClass::Cache),
+    ("cachet.json", AiClass::Cache),
+    (".credentials.json", AiClass::Secret),
+    ("state.vscdb", AiClass::Other),
+    ("password-reset.md", AiClass::Secret),
+    ("tmp", AiClass::Other),
+    ("debug", AiClass::Other),
+    ("argv.json", AiClass::Other),
+];
+
+#[test]
+fn proof_without_classifier_keeps_intentional_gaps() {
+    for (name, class) in WITHOUT_LOCKED {
+        assert_eq!(classify_without(name), *class, "{name}");
+    }
+    assert_ne!(classify_without("AGENTS.md"), AiClass::Context);
+    assert_eq!(classify_without("password-reset.md"), AiClass::Secret);
+    assert_ne!(
+        classify_without("archived_sessions"),
+        classify_legacy("archived_sessions")
+    );
+    assert_ne!(classify_without("state.vscdb"), classify_legacy("state.vscdb"));
+    assert_ne!(classify_without("tmp"), classify_legacy("tmp"));
 }
 
 #[test]

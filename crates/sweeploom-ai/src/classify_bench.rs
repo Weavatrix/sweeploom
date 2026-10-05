@@ -1,58 +1,56 @@
 //! Gold-set accuracy vs the previous substring rules, plus a microbench.
 
-use crate::classify::{AiClass, classify_name};
+use crate::classify::{
+    classify_legacy, classify_name, is_history, is_log, is_secret_legacy, is_sqlite, leaf_name,
+    AiClass,
+};
 
-/// Snapshot of classify_name before the Secret/Cache/Context tightening.
-fn classify_legacy(name: &str) -> AiClass {
+/// Inline leaf extraction copied from the pre-share bench classifiers.
+fn bench_leaf_snapshot(name: &str) -> String {
     let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
-        AiClass::Secret
-    } else if leaf.ends_with(".sqlite")
-        || leaf.ends_with(".sqlite3")
-        || leaf.ends_with(".db")
-        || leaf.ends_with(".db-wal")
-        || leaf.ends_with(".db-shm")
-        || leaf.ends_with(".vscdb")
-        || leaf.contains(".vscdb")
-    {
-        AiClass::Sqlite
-    } else if matches!(
-        leaf,
-        "cache"
-            | "caches"
-            | "cacheddata"
-            | "tmp"
-            | "temp"
-            | "statsig"
-            | "mcp-needs-auth-cache.json"
-    ) || leaf.contains("cache")
-    {
-        AiClass::Cache
-    } else if matches!(
-        leaf,
-        "log" | "logs" | "debug" | ".last-cleanup" | ".last-update-result.json"
-    ) || leaf.ends_with(".log")
-    {
-        AiClass::Log
-    } else if matches!(
-        leaf,
-        "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
-    ) || leaf.ends_with(".jsonl")
-    {
-        AiClass::History
-    } else if leaf.contains("settings") || leaf.contains("config") || leaf == "argv.json" {
-        AiClass::Settings
-    } else {
-        AiClass::Other
-    }
+    lower
+        .rsplit('/')
+        .next()
+        .unwrap_or(lower.as_str())
+        .to_string()
 }
+
+/// Locked outputs of the pre-share `classify_legacy` body.
+const LEGACY_LOCKED: &[(&str, AiClass)] = &[
+    (".credentials.json", AiClass::Secret),
+    ("auth.json", AiClass::Secret),
+    ("token.txt", AiClass::Secret),
+    ("password.json", AiClass::Secret),
+    ("password-reset.md", AiClass::Secret),
+    ("dir/token.md", AiClass::Secret),
+    ("state.vscdb", AiClass::Sqlite),
+    ("foo.sqlite", AiClass::Sqlite),
+    ("foo.db-wal", AiClass::Sqlite),
+    (r"store\foo.sqlite3", AiClass::Sqlite),
+    ("cache", AiClass::Cache),
+    ("CachedData", AiClass::Cache),
+    ("mcp-needs-auth-cache.json", AiClass::Cache),
+    ("statsig", AiClass::Cache),
+    ("tmp", AiClass::Cache),
+    ("cachet.json", AiClass::Cache),
+    ("debug", AiClass::Log),
+    (".last-cleanup", AiClass::Log),
+    ("logs", AiClass::Log),
+    ("history.jsonl", AiClass::History),
+    ("projects", AiClass::History),
+    ("archived_sessions", AiClass::History),
+    ("transcripts", AiClass::History),
+    ("remote-settings.json", AiClass::Settings),
+    ("argv.json", AiClass::Settings),
+    ("config.toml", AiClass::Settings),
+    ("mcp.json", AiClass::Other),
+    ("AGENTS.md", AiClass::Other),
+    ("always-on.mdc", AiClass::Other),
+    ("skills", AiClass::Other),
+    ("plugins", AiClass::Other),
+    ("unknown-blob.bin", AiClass::Other),
+    ("session-store.json", AiClass::Other),
+];
 
 const GOLD: &[(&str, AiClass)] = &[
     (".credentials.json", AiClass::Secret),
@@ -99,6 +97,98 @@ fn false_clean_on_secret(classify: fn(&str) -> AiClass) -> usize {
             *gold == AiClass::Secret && classify(name).can_clean()
         })
         .count()
+}
+
+#[test]
+fn proof_leaf_and_legacy_helpers_are_equivalent() {
+    let names = [
+        r"C:\store\AGENTS.md",
+        "dir/TOKEN.TXT",
+        "password-reset.md",
+        "cachet.json",
+        "state.vscdb",
+        "debug",
+        "history.jsonl",
+        "mcp.json",
+        "tmp",
+        "archived_sessions",
+    ];
+    for name in names {
+        assert_eq!(leaf_name(name), bench_leaf_snapshot(name), "{name}");
+    }
+    for (name, class) in LEGACY_LOCKED {
+        assert_eq!(classify_legacy(name), *class, "{name}");
+        let leaf = leaf_name(name);
+        match class {
+            AiClass::Secret => assert!(is_secret_legacy(&leaf), "{name}"),
+            AiClass::Sqlite => {
+                assert!(!is_secret_legacy(&leaf), "{name}");
+                assert!(is_sqlite(&leaf), "{name}");
+            }
+            AiClass::Log => {
+                assert!(!is_secret_legacy(&leaf), "{name}");
+                assert!(!is_sqlite(&leaf), "{name}");
+                assert!(is_log(&leaf), "{name}");
+            }
+            AiClass::History => {
+                assert!(!is_secret_legacy(&leaf), "{name}");
+                assert!(!is_sqlite(&leaf), "{name}");
+                assert!(!is_log(&leaf), "{name}");
+                assert!(is_history(&leaf), "{name}");
+            }
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn proof_shared_helpers_match_live_where_rules_agree() {
+    let agree = [
+        "state.vscdb",
+        "foo.sqlite",
+        "foo.db-wal",
+        "debug",
+        "logs",
+        ".last-cleanup",
+        "history.jsonl",
+        "projects",
+        "archived_sessions",
+        "transcripts",
+        ".credentials.json",
+        "auth.json",
+        "token.txt",
+        "password.json",
+        "cache",
+        "CachedData",
+        "mcp-needs-auth-cache.json",
+        "statsig",
+        "tmp",
+        "remote-settings.json",
+        "argv.json",
+        "config.toml",
+    ];
+    for name in agree {
+        assert_eq!(classify_legacy(name), classify_name(name), "{name}");
+    }
+}
+
+#[test]
+fn proof_intentional_legacy_deltas() {
+    let deltas = [
+        ("password-reset.md", AiClass::Secret, AiClass::Other),
+        ("cachet.json", AiClass::Cache, AiClass::Other),
+        ("AGENTS.md", AiClass::Other, AiClass::Context),
+        ("always-on.mdc", AiClass::Other, AiClass::Context),
+        ("skills", AiClass::Other, AiClass::Context),
+        ("plugins", AiClass::Other, AiClass::Context),
+        ("mcp.json", AiClass::Other, AiClass::Settings),
+        ("dir/token.md", AiClass::Secret, AiClass::Other),
+    ];
+    for (name, legacy, live) in deltas {
+        assert_eq!(classify_legacy(name), legacy, "legacy {name}");
+        assert_eq!(classify_name(name), live, "live {name}");
+        assert_ne!(legacy, live, "{name} must stay a documented delta");
+    }
 }
 
 #[test]
