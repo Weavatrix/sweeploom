@@ -232,7 +232,8 @@ fn is_settings(leaf: &str) -> bool {
         || matches!(leaf, "argv.json" | "mcp.json" | ".mcp.json")
 }
 
-fn leaf_name(name: &str) -> String {
+#[must_use]
+pub fn leaf_name(name: &str) -> String {
     name.replace('\\', "/")
         .rsplit('/')
         .next()
