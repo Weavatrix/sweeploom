@@ -8,6 +8,7 @@ use sweeploom_platform::UserLocations;
 use sweeploom_process::ProcessSampler;
 use sweeploom_session::{AttributionRoots, sessions_from_snapshot};
 
+use crate::api::companion_tab_metrics;
 use crate::bytes::format_bytes;
 
 pub fn run() {
@@ -40,13 +41,13 @@ pub fn run() {
         pressure.hosts.len(),
         format_bytes(pressure.rss_bytes())
     );
-    match stored {
-        Some(item) => println!(
-            "tabs={} discard_suggestions={} written_ms={}",
-            item.tabs.tabs.len(),
-            item.tabs.discard_count(now_ms),
-            item.written_unix_ms
-        ),
+    match companion_tab_metrics(stored.as_ref(), now_ms) {
+        Some((tabs, discard, written_ms)) => {
+            println!("tabs={tabs} discard_suggestions={discard} written_ms={written_ms}");
+        }
+        None if stored.is_some() => {
+            println!("tabs unavailable (companion stale); not shown as zero");
+        }
         None => println!("tab lastAccessed unavailable without the companion; not shown as zero"),
     }
     if pressure.hosts.is_empty() {
