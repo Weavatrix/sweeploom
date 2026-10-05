@@ -1,58 +1,7 @@
 //! Gold-set accuracy vs the previous substring rules, plus a microbench.
 
 use crate::classify::{AiClass, classify_name};
-
-/// Snapshot of classify_name before the Secret/Cache/Context tightening.
-fn classify_legacy(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
-        AiClass::Secret
-    } else if leaf.ends_with(".sqlite")
-        || leaf.ends_with(".sqlite3")
-        || leaf.ends_with(".db")
-        || leaf.ends_with(".db-wal")
-        || leaf.ends_with(".db-shm")
-        || leaf.ends_with(".vscdb")
-        || leaf.contains(".vscdb")
-    {
-        AiClass::Sqlite
-    } else if matches!(
-        leaf,
-        "cache"
-            | "caches"
-            | "cacheddata"
-            | "tmp"
-            | "temp"
-            | "statsig"
-            | "mcp-needs-auth-cache.json"
-    ) || leaf.contains("cache")
-    {
-        AiClass::Cache
-    } else if matches!(
-        leaf,
-        "log" | "logs" | "debug" | ".last-cleanup" | ".last-update-result.json"
-    ) || leaf.ends_with(".log")
-    {
-        AiClass::Log
-    } else if matches!(
-        leaf,
-        "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
-    ) || leaf.ends_with(".jsonl")
-    {
-        AiClass::History
-    } else if leaf.contains("settings") || leaf.contains("config") || leaf == "argv.json" {
-        AiClass::Settings
-    } else {
-        AiClass::Other
-    }
-}
+use crate::classify_shared::classify_legacy;
 
 const GOLD: &[(&str, AiClass)] = &[
     (".credentials.json", AiClass::Secret),
@@ -95,9 +44,7 @@ fn hits(classify: fn(&str) -> AiClass) -> usize {
 
 fn false_clean_on_secret(classify: fn(&str) -> AiClass) -> usize {
     GOLD.iter()
-        .filter(|(name, gold)| {
-            *gold == AiClass::Secret && classify(name).can_clean()
-        })
+        .filter(|(name, gold)| *gold == AiClass::Secret && classify(name).can_clean())
         .count()
 }
 
@@ -145,5 +92,8 @@ fn bench_classify_accuracy_and_speed() {
     let calls = u64::from(rounds) * names.len() as u64;
     let ns = elapsed.as_nanos() / u128::from(calls);
     eprintln!("classify_name {calls} calls in {elapsed:?} (~{ns} ns/call) sink={sink}");
-    assert!(ns < 50_000, "classify_name got slower than 50µs/call: {ns} ns");
+    assert!(
+        ns < 50_000,
+        "classify_name got slower than 50µs/call: {ns} ns"
+    );
 }

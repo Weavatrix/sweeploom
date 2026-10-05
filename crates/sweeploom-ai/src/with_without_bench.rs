@@ -1,30 +1,10 @@
 //! How an agent copes **without** SweepLoom vs **with** it.
 
 use crate::classify::{
-    advise_context, classify_name, estimated_prompt_tokens_with_files, AiClass, ContextAdvice,
+    AiClass, ContextAdvice, advise_context, classify_name, estimated_prompt_tokens_with_files,
 };
+use crate::classify_shared::classify_without;
 use crate::gold::{GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH};
-
-/// Substring classifier an agent improvises without SweepLoom.
-fn classify_without(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
-        AiClass::Secret
-    } else if leaf.contains("cache") {
-        AiClass::Cache
-    } else if leaf.ends_with(".jsonl") || matches!(leaf, "history" | "projects" | "sessions") {
-        AiClass::History
-    } else {
-        AiClass::Other
-    }
-}
 
 #[test]
 fn bench_ai_with_and_without_sweeploom() {
@@ -89,15 +69,24 @@ fn bench_ai_with_and_without_sweeploom() {
         "WITHOUT wrong class={without_wrong_class}  false-secret={without_false_secret}  would-clean-Context={without_would_clean_context}"
     );
     eprintln!("WITH    wrong class={with_wrong_class}");
-    eprintln!("WITH    AGENTS.md advice={:?}  stale skills={:?}", agents_md, stale_skills);
+    eprintln!(
+        "WITH    AGENTS.md advice={:?}  stale skills={:?}",
+        agents_md, stale_skills
+    );
 
     assert_eq!(with_wrong_class, 0);
     assert_eq!(
         without_would_clean_context, 5,
         "without SweepLoom, AGENTS.md / mdc / skills / plugins / rules look like Other junk"
     );
-    assert!(without_wrong_class > 0, "without SweepLoom must miss Context");
-    assert!(without_false_secret > 0, "without SweepLoom password-reset.md is Secret");
+    assert!(
+        without_wrong_class > 0,
+        "without SweepLoom must miss Context"
+    );
+    assert!(
+        without_false_secret > 0,
+        "without SweepLoom password-reset.md is Secret"
+    );
     assert_eq!(dump, GOLD_DUMP);
     assert_eq!(history_as_prompt, GOLD_HISTORY_AS_PROMPT);
     assert_eq!(with, GOLD_WITH);

@@ -126,9 +126,7 @@ pub fn advise_context(relative: &str, class: AiClass, idle: Option<Duration>) ->
     if leaf == "agents.md" || leaf.ends_with(".mdc") || leaf == "rules" {
         return ContextAdvice::Keep;
     }
-    if matches!(leaf.as_str(), "skills" | "plugins")
-        && idle.is_some_and(|age| age >= PARK_AFTER)
-    {
+    if matches!(leaf.as_str(), "skills" | "plugins") && idle.is_some_and(|age| age >= PARK_AFTER) {
         return ContextAdvice::SuggestPark;
     }
     ContextAdvice::Keep
@@ -178,7 +176,8 @@ fn is_secret(leaf: &str) -> bool {
     false
 }
 
-fn is_sqlite(leaf: &str) -> bool {
+/// SQLite / VS Code DB names. Same rule as the legacy benchmark classifier.
+pub(crate) fn is_sqlite(leaf: &str) -> bool {
     leaf.ends_with(".sqlite")
         || leaf.ends_with(".sqlite3")
         || leaf.ends_with(".db")
@@ -208,14 +207,16 @@ fn has_segment(leaf: &str, needle: &str) -> bool {
         .any(|part| part == needle)
 }
 
-fn is_log(leaf: &str) -> bool {
+/// Log / last-run residue names. Same rule as the legacy benchmark classifier.
+pub(crate) fn is_log(leaf: &str) -> bool {
     matches!(
         leaf,
         "log" | "logs" | "debug" | ".last-cleanup" | ".last-update-result.json"
     ) || leaf.ends_with(".log")
 }
 
-fn is_history(leaf: &str) -> bool {
+/// Session archive names. Same rule as the legacy benchmark classifier.
+pub(crate) fn is_history(leaf: &str) -> bool {
     matches!(
         leaf,
         "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
@@ -232,7 +233,8 @@ fn is_settings(leaf: &str) -> bool {
         || matches!(leaf, "argv.json" | "mcp.json" | ".mcp.json")
 }
 
-fn leaf_name(name: &str) -> String {
+/// Lowercased final path segment. Shared with benchmark classifiers.
+pub(crate) fn leaf_name(name: &str) -> String {
     name.replace('\\', "/")
         .rsplit('/')
         .next()
@@ -290,7 +292,10 @@ mod tests {
             estimated_prompt_tokens(AiClass::Context, "AGENTS.md", 4_000),
             1_000
         );
-        assert_eq!(estimated_prompt_tokens(AiClass::History, "history.jsonl", 2_000_000), 0);
+        assert_eq!(
+            estimated_prompt_tokens(AiClass::History, "history.jsonl", 2_000_000),
+            0
+        );
         assert_eq!(
             estimated_prompt_tokens_with_files(AiClass::Context, "skills", 80_000, 200),
             CONTEXT_DIR_CAP
@@ -309,7 +314,11 @@ mod tests {
             ContextAdvice::Keep
         );
         assert_eq!(
-            advise_context("skills", AiClass::Context, Some(Duration::from_secs(3 * 24 * 3600))),
+            advise_context(
+                "skills",
+                AiClass::Context,
+                Some(Duration::from_secs(3 * 24 * 3600))
+            ),
             ContextAdvice::Keep
         );
         assert_eq!(
