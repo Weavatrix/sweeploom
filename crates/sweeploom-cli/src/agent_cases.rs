@@ -85,13 +85,29 @@ pub const QUESTIONS: &[Question] = &[
 pub const PRODUCT_MARKERS: &[&str] = &["SweepLoom", "sweeploom", "sweeploom-mcp"];
 
 /// True when the ask never names the product. Catalog can still be connected.
+///
+/// Unambiguous markers (`SweepLoom`, `sweeploom-mcp`) always disqualify.
+/// A bare `sweeploom` also disqualifies unless it is part of a crate-style
+/// token such as `sweeploom-ai` (e.g. `crates/sweeploom-ai`, or
+/// `cargo test -p sweeploom-ai`), which is a path/package reference, not
+/// the product naming itself.
 #[must_use]
 pub fn is_silent_ask(ask: &str) -> bool {
     let lower = ask.to_ascii_lowercase();
-    !ask.contains("SweepLoom")
-        && !lower.contains("sweeploom.exe")
-        && !lower.contains("sweeploom-mcp")
-        && !lower.contains("use sweeploom")
+    for marker in PRODUCT_MARKERS {
+        let marker = marker.to_ascii_lowercase();
+        if marker != "sweeploom" && lower.contains(&marker) {
+            return false;
+        }
+    }
+    let mut rest = lower.as_str();
+    while let Some(pos) = rest.find("sweeploom") {
+        rest = &rest[pos + "sweeploom".len()..];
+        if !rest.starts_with('-') {
+            return false;
+        }
+    }
+    true
 }
 
 #[cfg(test)]
@@ -111,6 +127,20 @@ mod tests {
             assert_eq!(row["id"], question.id);
             assert_eq!(row["text"], question.ask);
         }
+    }
+
+    #[test]
+    fn is_silent_ask_detects_bare_lowercase_product_name() {
+        // Regression: `is_silent_ask` special-cased "sweeploom.exe",
+        // "sweeploom-mcp", and "use sweeploom" but never checked for the
+        // bare lowercase product name, even though PRODUCT_MARKERS lists
+        // "sweeploom" as a marker that must not appear in a silent ask.
+        // An ask like "sweeploom can save you disk space" names the
+        // product but was wrongly classified as silent.
+        assert!(
+            !is_silent_ask("sweeploom can save you disk space"),
+            "ask names the product in lowercase and must not be treated as silent"
+        );
     }
 
     #[test]
