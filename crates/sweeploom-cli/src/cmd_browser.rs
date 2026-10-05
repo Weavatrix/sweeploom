@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use sweeploom_browser::{BrowserPressure, load_snapshot};
+use sweeploom_browser::{BrowserPressure, StoredCompanion, load_snapshot};
 use sweeploom_network::enrich_network;
 use sweeploom_platform::UserLocations;
 use sweeploom_process::ProcessSampler;
@@ -40,13 +40,16 @@ pub fn run() {
         pressure.hosts.len(),
         format_bytes(pressure.rss_bytes())
     );
-    match stored {
+    match printable_companion(stored.as_ref(), now_ms) {
         Some(item) => println!(
             "tabs={} discard_suggestions={} written_ms={}",
             item.tabs.tabs.len(),
             item.tabs.discard_count(now_ms),
             item.written_unix_ms
         ),
+        None if stored.is_some() => {
+            println!("companion snapshot stale; tab lastAccessed not shown")
+        }
         None => println!("tab lastAccessed unavailable without the companion; not shown as zero"),
     }
     if pressure.hosts.is_empty() {
@@ -62,5 +65,40 @@ pub fn run() {
             format_bytes(host.rss_bytes),
             host.cpu_percent
         );
+    }
+}
+
+/// Tabs are only meaningful while the companion snapshot is fresh.
+fn printable_companion(
+    stored: Option<&StoredCompanion>,
+    now_ms: u64,
+) -> Option<&StoredCompanion> {
+    stored.filter(|item| item.is_fresh(now_ms))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sweeploom_browser::{CompanionTabs, FRESH_MS};
+
+    fn snapshot(written_unix_ms: u64) -> StoredCompanion {
+        StoredCompanion {
+            written_unix_ms,
+            tabs: CompanionTabs::default(),
+            instance_id: String::new(),
+            epoch: 0,
+        }
+    }
+
+    #[test]
+    fn stale_companion_hides_tab_counts() {
+        let stale = snapshot(0);
+        assert!(
+            printable_companion(Some(&stale), FRESH_MS + 1).is_none(),
+            "stale companion tabs must not be printed as live counts"
+        );
+        let fresh = snapshot(1_000);
+        assert!(printable_companion(Some(&fresh), 1_000).is_some());
+        assert!(printable_companion(None, 1_000).is_none());
     }
 }
