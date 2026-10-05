@@ -7,7 +7,7 @@ use serde::Serialize;
 use sweeploom_ai::{
     advise_context, estimated_prompt_tokens_with_files, inspect_offers, AiClass, ContextAdvice,
 };
-use sweeploom_browser::{BrowserPressure, load_snapshot};
+use sweeploom_browser::{BrowserPressure, StoredCompanion, load_snapshot};
 use sweeploom_core::{Candidate, DeletionStrategy, ExecutionContext, ProjectId};
 use sweeploom_dev::{classify_project, collect_review_from, inspect, ReviewRow};
 use sweeploom_exec::{apply_plan_with, build_plan_with};
@@ -363,6 +363,17 @@ pub fn explain_candidate(root: &Path, id: u64) -> Option<CandidateView> {
         })
 }
 
+/// Tab count only when the companion snapshot is still fresh; stale files return `None`.
+#[must_use]
+pub(crate) fn companion_tab_count_if_fresh(
+    stored: Option<&StoredCompanion>,
+    now_ms: u64,
+) -> Option<usize> {
+    stored
+        .filter(|item| item.is_fresh(now_ms))
+        .map(|item| item.tabs.tabs.len())
+}
+
 /// Browser process pressure. Tab counts only with a fresh companion.
 #[must_use]
 pub fn list_browser() -> BrowserView {
@@ -393,10 +404,7 @@ pub fn list_browser() -> BrowserView {
         companion: companion.to_owned(),
         hosts: pressure.hosts.len(),
         rss_bytes: pressure.rss_bytes(),
-        tabs: stored
-            .as_ref()
-            .filter(|item| item.is_fresh(now_ms))
-            .map(|item| item.tabs.tabs.len()),
+        tabs: companion_tab_count_if_fresh(stored.as_ref(), now_ms),
     }
 }
 
@@ -518,6 +526,42 @@ mod tests {
         assert!(!report.ok);
         assert_eq!(report.deleted, 0);
         assert!(report.error.as_deref().unwrap_or("").contains("confirm=true"));
+    }
+
+    #[test]
+    fn stale_companion_snapshot_has_no_tab_count() {
+        use sweeploom_browser::{CompanionTabs, FRESH_MS, TabSnapshot};
+
+        let now_ms = 10_000_000_000u64;
+        let tabs = CompanionTabs {
+            tabs: vec![TabSnapshot {
+                tab_id: 1,
+                window_id: 1,
+                title: "example".to_owned(),
+                url: "https://example.com".to_owned(),
+                last_accessed_ms: None,
+                pinned: false,
+                audible: false,
+                discarded: false,
+                incognito: false,
+            }],
+            active_tab_id: None,
+        };
+        let stale = StoredCompanion {
+            written_unix_ms: now_ms.saturating_sub(FRESH_MS + 1),
+            tabs: tabs.clone(),
+            instance_id: String::new(),
+            epoch: 0,
+        };
+        assert_eq!(companion_tab_count_if_fresh(Some(&stale), now_ms), None);
+
+        let fresh = StoredCompanion {
+            written_unix_ms: now_ms.saturating_sub(1_000),
+            tabs,
+            instance_id: String::new(),
+            epoch: 0,
+        };
+        assert_eq!(companion_tab_count_if_fresh(Some(&fresh), now_ms), Some(1));
     }
 
     #[test]

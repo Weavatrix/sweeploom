@@ -8,6 +8,7 @@ use sweeploom_platform::UserLocations;
 use sweeploom_process::ProcessSampler;
 use sweeploom_session::{AttributionRoots, sessions_from_snapshot};
 
+use crate::api::companion_tab_count_if_fresh;
 use crate::bytes::format_bytes;
 
 pub fn run() {
@@ -41,11 +42,14 @@ pub fn run() {
         format_bytes(pressure.rss_bytes())
     );
     match stored {
-        Some(item) => println!(
+        Some(item) if companion_tab_count_if_fresh(Some(&item), now_ms).is_some() => println!(
             "tabs={} discard_suggestions={} written_ms={}",
             item.tabs.tabs.len(),
             item.tabs.discard_count(now_ms),
             item.written_unix_ms
+        ),
+        Some(_) => println!(
+            "tab lastAccessed unavailable without a fresh companion; stale snapshot ignored"
         ),
         None => println!("tab lastAccessed unavailable without the companion; not shown as zero"),
     }
