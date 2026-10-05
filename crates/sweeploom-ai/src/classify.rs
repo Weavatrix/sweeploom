@@ -103,7 +103,7 @@ pub fn estimated_prompt_tokens_with_files(
     if !class.is_prompt_context() {
         return 0;
     }
-    let leaf = leaf_name(relative);
+    let leaf = path_leaf_name(relative);
     let raw = logical_bytes / 4;
     if matches!(leaf.as_str(), "skills" | "plugins" | "rules") {
         let by_desc = file_count.max(1).saturating_mul(DESCRIPTION_TOKENS);
@@ -122,7 +122,7 @@ pub fn advise_context(relative: &str, class: AiClass, idle: Option<Duration>) ->
     if !class.is_prompt_context() {
         return ContextAdvice::LeaveAlone;
     }
-    let leaf = leaf_name(relative);
+    let leaf = path_leaf_name(relative);
     if leaf == "agents.md" || leaf.ends_with(".mdc") || leaf == "rules" {
         return ContextAdvice::Keep;
     }
@@ -137,7 +137,7 @@ pub fn advise_context(relative: &str, class: AiClass, idle: Option<Duration>) ->
 /// Classify a relative path or file name. Metadata only.
 #[must_use]
 pub fn classify_name(name: &str) -> AiClass {
-    let leaf = leaf_name(name);
+    let leaf = path_leaf_name(name);
     let leaf = leaf.as_str();
     if is_secret(leaf) {
         AiClass::Secret
@@ -232,7 +232,7 @@ fn is_settings(leaf: &str) -> bool {
         || matches!(leaf, "argv.json" | "mcp.json" | ".mcp.json")
 }
 
-fn leaf_name(name: &str) -> String {
+pub(crate) fn path_leaf_name(name: &str) -> String {
     name.replace('\\', "/")
         .rsplit('/')
         .next()
