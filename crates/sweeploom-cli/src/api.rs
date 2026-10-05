@@ -5,7 +5,8 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use sweeploom_ai::{
-    advise_context, estimated_prompt_tokens_with_files, inspect_offers, AiClass, ContextAdvice,
+    advise_context, classify_name, estimated_prompt_tokens_with_files, inspect_offers, AiClass,
+    ContextAdvice,
 };
 use sweeploom_browser::{BrowserPressure, load_snapshot};
 use sweeploom_core::{Candidate, DeletionStrategy, ExecutionContext, ProjectId};
@@ -347,20 +348,31 @@ pub fn explain_candidate(root: &Path, id: u64) -> Option<CandidateView> {
                 .into_iter()
                 .flat_map(|store| store.entries)
                 .find(|item| item.id == id)
-                .map(|item| CandidateView {
-                    id: item.id,
-                    title: item.relative.clone(),
-                    path: item.relative,
-                    logical_bytes: item.logical_bytes,
-                    selected: false,
-                    blocked: !item.can_clean,
-                    deletion: if item.can_clean {
-                        "PermanentGenerated".to_owned()
-                    } else {
-                        "InspectOnly".to_owned()
-                    },
-                })
+                .map(|item| ai_child_candidate_view(&item))
         })
+}
+
+/// Map an AI-store child to the `explain_candidate` view.
+///
+/// `blocked` must mirror the real safety verdict from `sweeploom_ai::offers`
+/// (only `Secret` / `Sqlite` children carry a hard safety blocker), not
+/// `!can_clean`. Plenty of `InspectOnly` classes (`Context`, `History`,
+/// `Settings`, `Other`) are reviewable but not actually safety-blocked.
+fn ai_child_candidate_view(item: &AiChildView) -> CandidateView {
+    let class = classify_name(&item.relative);
+    CandidateView {
+        id: item.id,
+        title: item.relative.clone(),
+        path: item.relative.clone(),
+        logical_bytes: item.logical_bytes,
+        selected: false,
+        blocked: matches!(class, AiClass::Secret | AiClass::Sqlite),
+        deletion: if item.can_clean {
+            "PermanentGenerated".to_owned()
+        } else {
+            "InspectOnly".to_owned()
+        },
+    }
 }
 
 /// Browser process pressure. Tab counts only with a fresh companion.
@@ -530,5 +542,43 @@ mod tests {
             advise_one("AGENTS.md", AiClass::Context, None).label(),
             "keep"
         );
+    }
+
+    /// Regression for `explain_candidate`'s AI-store fallback mapping.
+    ///
+    /// Before the fix, `blocked` was computed as `!item.can_clean`, so every
+    /// non-cleanable AI class (Context, History, Settings, Other) — not just
+    /// the genuinely safety-blocked `Secret` / `Sqlite` classes — was
+    /// reported as `blocked: true`. That is a false "safety blocked" signal
+    /// for e.g. `AGENTS.md` (Context), which is inspect-only by design but
+    /// carries no safety blocker at all (see `sweeploom_ai::offers::entry_from`,
+    /// which only sets `Blocker::ProtectedPath` for `Secret`/`Sqlite`).
+    #[test]
+    fn ai_child_candidate_view_blocked_matches_real_safety_verdict() {
+        let context_child = AiChildView {
+            id: 20_001,
+            class: "Context".to_owned(),
+            relative: "AGENTS.md".to_owned(),
+            logical_bytes: 512,
+            file_count: 1,
+            prompt_tokens: 0,
+            advice: "keep".to_owned(),
+            can_clean: false,
+        };
+        // Not a hard safety blocker: inspect-only by class, not by blocker.
+        assert!(!ai_child_candidate_view(&context_child).blocked);
+
+        let secret_child = AiChildView {
+            id: 20_002,
+            class: "Secret".to_owned(),
+            relative: ".credentials.json".to_owned(),
+            logical_bytes: 128,
+            file_count: 1,
+            prompt_tokens: 0,
+            advice: String::new(),
+            can_clean: false,
+        };
+        // Genuinely safety-blocked (Blocker::ProtectedPath).
+        assert!(ai_child_candidate_view(&secret_child).blocked);
     }
 }
