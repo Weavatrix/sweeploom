@@ -240,6 +240,45 @@ fn leaf_name(name: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Snapshot of [`classify_name`] before the Secret/Cache/Context tightening.
+/// Shared baseline for the accuracy and with/without benches.
+#[cfg(test)]
+pub(crate) fn classify_legacy(name: &str) -> AiClass {
+    let leaf = leaf_name(name);
+    let leaf = leaf.as_str();
+    if leaf.contains("credential")
+        || leaf.contains("secret")
+        || leaf.contains("token")
+        || leaf.contains("password")
+        || leaf.contains(".auth")
+        || leaf == "auth.json"
+    {
+        AiClass::Secret
+    } else if is_sqlite(leaf) {
+        AiClass::Sqlite
+    } else if matches!(
+        leaf,
+        "cache"
+            | "caches"
+            | "cacheddata"
+            | "tmp"
+            | "temp"
+            | "statsig"
+            | "mcp-needs-auth-cache.json"
+    ) || leaf.contains("cache")
+    {
+        AiClass::Cache
+    } else if is_log(leaf) {
+        AiClass::Log
+    } else if is_history(leaf) {
+        AiClass::History
+    } else if leaf.contains("settings") || leaf.contains("config") || leaf == "argv.json" {
+        AiClass::Settings
+    } else {
+        AiClass::Other
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
