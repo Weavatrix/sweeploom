@@ -103,6 +103,8 @@ pub struct AiChildView {
     pub advice: String,
     /// Whether this child may be deleted after an explicit apply.
     pub can_clean: bool,
+    /// Pre-selected as SAFE generated.
+    pub selected: bool,
 }
 
 /// AI store listing.
@@ -306,6 +308,7 @@ pub fn list_ai_stores() -> Vec<AiStoreView> {
                             .label()
                             .to_owned(),
                         can_clean: entry.class.can_clean(),
+                        selected: entry.selected,
                     }
                 })
                 .collect(),
@@ -352,7 +355,7 @@ pub fn explain_candidate(root: &Path, id: u64) -> Option<CandidateView> {
                     title: item.relative.clone(),
                     path: item.relative,
                     logical_bytes: item.logical_bytes,
-                    selected: false,
+                    selected: item.selected,
                     blocked: !item.can_clean,
                     deletion: if item.can_clean {
                         "PermanentGenerated".to_owned()
@@ -530,5 +533,21 @@ mod tests {
             advise_one("AGENTS.md", AiClass::Context, None).label(),
             "keep"
         );
+    }
+
+    #[test]
+    fn ai_child_view_includes_selected() {
+        let view = AiChildView {
+            id: 1,
+            class: "Test".to_owned(),
+            relative: "test/path".to_owned(),
+            logical_bytes: 1024,
+            file_count: 1,
+            prompt_tokens: 100,
+            advice: "".to_owned(),
+            can_clean: true,
+            selected: true,
+        };
+        assert!(view.selected);
     }
 }
