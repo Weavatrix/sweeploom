@@ -105,12 +105,16 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<
     while index < items.len() {
         match items[index].as_str() {
             "--free-ram" => {
-                index += 1;
-                free_ram = items.get(index).and_then(|item| item.parse().ok());
+                if let Some(value) = flag_value(&items, index) {
+                    index += 1;
+                    free_ram = value.parse().ok();
+                }
             }
             "--reduce-cpu" => {
-                index += 1;
-                reduce_cpu = items.get(index).and_then(|item| item.parse().ok());
+                if let Some(value) = flag_value(&items, index) {
+                    index += 1;
+                    reduce_cpu = value.parse().ok();
+                }
             }
             "--quiet" => quiet = true,
             other => {
@@ -121,6 +125,14 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<
         index += 1;
     }
     (free_ram, reduce_cpu, quiet)
+}
+
+fn flag_value(items: &[String], index: usize) -> Option<&str> {
+    let value = items.get(index + 1)?;
+    if value.starts_with('-') {
+        return None;
+    }
+    Some(value.as_str())
 }
 
 #[cfg(test)]
@@ -140,6 +152,26 @@ mod tests {
                     "--reduce-cpu".to_owned(),
                     "20".to_owned(),
                     "--quiet".to_owned()
+                ]
+                .into_iter()
+            ),
+            (None, Some(20.0), true)
+        );
+    }
+
+    #[test]
+    fn value_flags_do_not_swallow_following_flags() {
+        assert_eq!(
+            parse(["--free-ram".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
+        );
+        assert_eq!(
+            parse(
+                [
+                    "--quiet".to_owned(),
+                    "--free-ram".to_owned(),
+                    "--reduce-cpu".to_owned(),
+                    "20".to_owned()
                 ]
                 .into_iter()
             ),
