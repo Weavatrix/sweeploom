@@ -88,10 +88,29 @@ pub const PRODUCT_MARKERS: &[&str] = &["SweepLoom", "sweeploom", "sweeploom-mcp"
 #[must_use]
 pub fn is_silent_ask(ask: &str) -> bool {
     let lower = ask.to_ascii_lowercase();
-    !ask.contains("SweepLoom")
-        && !lower.contains("sweeploom.exe")
-        && !lower.contains("sweeploom-mcp")
-        && !lower.contains("use sweeploom")
+    if ask.contains("SweepLoom")
+        || lower.contains("sweeploom.exe")
+        || lower.contains("use sweeploom")
+    {
+        return false;
+    }
+    for marker in PRODUCT_MARKERS {
+        let needle = marker.to_ascii_lowercase();
+        if needle == "sweeploom" {
+            if mentions_standalone_sweeploom(&lower) {
+                return false;
+            }
+        } else if lower.contains(needle.as_str()) {
+            return false;
+        }
+    }
+    true
+}
+
+fn mentions_standalone_sweeploom(lower: &str) -> bool {
+    lower
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '-')
+        .any(|token| token == "sweeploom")
 }
 
 #[cfg(test)]
@@ -111,6 +130,17 @@ mod tests {
             assert_eq!(row["id"], question.id);
             assert_eq!(row["text"], question.ask);
         }
+    }
+
+    #[test]
+    fn silent_ask_rejects_lowercase_product_name() {
+        assert!(is_silent_ask(
+            "Find duplicate Rust functions under crates/. Do not delete anything."
+        ));
+        assert!(
+            !is_silent_ask("Please run sweeploom scan on my home folder."),
+            "lowercase product name must not count as a silent ask"
+        );
     }
 
     #[test]
