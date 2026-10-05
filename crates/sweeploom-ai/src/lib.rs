@@ -7,6 +7,9 @@ mod gold;
 mod inventory;
 mod offers;
 
+#[cfg(test)]
+mod classify_naive;
+
 use std::path::PathBuf;
 
 use sweeploom_platform::UserLocations;
