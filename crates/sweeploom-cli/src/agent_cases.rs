@@ -88,10 +88,38 @@ pub const PRODUCT_MARKERS: &[&str] = &["SweepLoom", "sweeploom", "sweeploom-mcp"
 #[must_use]
 pub fn is_silent_ask(ask: &str) -> bool {
     let lower = ask.to_ascii_lowercase();
-    !ask.contains("SweepLoom")
-        && !lower.contains("sweeploom.exe")
-        && !lower.contains("sweeploom-mcp")
-        && !lower.contains("use sweeploom")
+    if lower.contains("sweeploom.exe") || lower.contains("use sweeploom") {
+        return false;
+    }
+    for marker in PRODUCT_MARKERS {
+        match *marker {
+            "SweepLoom" if ask.contains(marker) => return false,
+            "sweeploom-mcp" if lower.contains(marker) => return false,
+            "sweeploom" => {}
+            _ => {}
+        }
+    }
+    !mentions_sweeploom_product(&lower)
+}
+
+/// Lowercase `sweeploom` naming the CLI/product, not crate paths like `sweeploom-ai`.
+fn mentions_sweeploom_product(lower: &str) -> bool {
+    const NEEDLE: &str = "sweeploom";
+    let mut start = 0;
+    while let Some(rel) = lower[start..].find(NEEDLE) {
+        let idx = start + rel;
+        let after_idx = idx + NEEDLE.len();
+        match lower.as_bytes().get(after_idx).copied() {
+            Some(b'-') => {
+                start = after_idx;
+            }
+            Some(b) if b.is_ascii_alphanumeric() || b == b'_' => {
+                start = idx + 1;
+            }
+            _ => return true,
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -125,6 +153,22 @@ mod tests {
             assert!(!question.why.is_empty(), "{}", question.id);
             assert!(!question.good.is_empty(), "{}", question.id);
         }
+    }
+
+    /// Before the fix, `is_silent_ask` only checked mixed-case `SweepLoom`, so a
+    /// lowercase product name was treated as silent and polluted the silent benchmark lane.
+    #[test]
+    fn lowercase_product_name_is_not_silent() {
+        assert!(
+            !is_silent_ask("please run sweeploom scan on my home folder"),
+            "lowercase sweeploom must not count as a silent ask"
+        );
+        assert!(
+            is_silent_ask(
+                "Verify classify_legacy in crates/sweeploom-ai/src/classify_bench.rs"
+            ),
+            "crate paths must stay in the silent lane"
+        );
     }
 
     #[test]
