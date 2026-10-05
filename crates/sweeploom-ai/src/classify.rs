@@ -158,7 +158,7 @@ pub fn classify_name(name: &str) -> AiClass {
     }
 }
 
-fn is_secret(leaf: &str) -> bool {
+pub(crate) fn is_secret(leaf: &str) -> bool {
     if leaf.contains("credential")
         || leaf.contains("secret")
         || leaf.contains(".auth")
@@ -178,7 +178,7 @@ fn is_secret(leaf: &str) -> bool {
     false
 }
 
-fn is_sqlite(leaf: &str) -> bool {
+pub(crate) fn is_sqlite(leaf: &str) -> bool {
     leaf.ends_with(".sqlite")
         || leaf.ends_with(".sqlite3")
         || leaf.ends_with(".db")
@@ -188,7 +188,7 @@ fn is_sqlite(leaf: &str) -> bool {
         || leaf.contains(".vscdb")
 }
 
-fn is_cache(leaf: &str) -> bool {
+pub(crate) fn is_cache(leaf: &str) -> bool {
     matches!(
         leaf,
         "cache"
@@ -203,36 +203,36 @@ fn is_cache(leaf: &str) -> bool {
         || has_segment(leaf, "cacheddata")
 }
 
-fn has_segment(leaf: &str, needle: &str) -> bool {
+pub(crate) fn has_segment(leaf: &str, needle: &str) -> bool {
     leaf.split(|ch: char| !ch.is_ascii_alphanumeric())
         .any(|part| part == needle)
 }
 
-fn is_log(leaf: &str) -> bool {
+pub(crate) fn is_log(leaf: &str) -> bool {
     matches!(
         leaf,
         "log" | "logs" | "debug" | ".last-cleanup" | ".last-update-result.json"
     ) || leaf.ends_with(".log")
 }
 
-fn is_history(leaf: &str) -> bool {
+pub(crate) fn is_history(leaf: &str) -> bool {
     matches!(
         leaf,
         "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
     ) || leaf.ends_with(".jsonl")
 }
 
-fn is_context(leaf: &str) -> bool {
+pub(crate) fn is_context(leaf: &str) -> bool {
     matches!(leaf, "agents.md" | "skills" | "plugins" | "rules") || leaf.ends_with(".mdc")
 }
 
-fn is_settings(leaf: &str) -> bool {
+pub(crate) fn is_settings(leaf: &str) -> bool {
     leaf.contains("settings")
         || leaf.contains("config")
         || matches!(leaf, "argv.json" | "mcp.json" | ".mcp.json")
 }
 
-fn leaf_name(name: &str) -> String {
+pub(crate) fn leaf_name(name: &str) -> String {
     name.replace('\\', "/")
         .rsplit('/')
         .next()

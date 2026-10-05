@@ -1,53 +1,25 @@
 //! Gold-set accuracy vs the previous substring rules, plus a microbench.
 
-use crate::classify::{AiClass, classify_name};
+use crate::classify::{
+    AiClass, classify_name, is_secret, is_sqlite, is_cache, is_log, is_history, is_settings,
+    leaf_name,
+};
 
 /// Snapshot of classify_name before the Secret/Cache/Context tightening.
+/// Uses the same helper functions but without Context classification.
 fn classify_legacy(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
-    if leaf.contains("credential")
-        || leaf.contains("secret")
-        || leaf.contains("token")
-        || leaf.contains("password")
-        || leaf.contains(".auth")
-        || leaf == "auth.json"
-    {
+    let leaf = leaf_name(name);
+    if is_secret(leaf.as_str()) {
         AiClass::Secret
-    } else if leaf.ends_with(".sqlite")
-        || leaf.ends_with(".sqlite3")
-        || leaf.ends_with(".db")
-        || leaf.ends_with(".db-wal")
-        || leaf.ends_with(".db-shm")
-        || leaf.ends_with(".vscdb")
-        || leaf.contains(".vscdb")
-    {
+    } else if is_sqlite(leaf.as_str()) {
         AiClass::Sqlite
-    } else if matches!(
-        leaf,
-        "cache"
-            | "caches"
-            | "cacheddata"
-            | "tmp"
-            | "temp"
-            | "statsig"
-            | "mcp-needs-auth-cache.json"
-    ) || leaf.contains("cache")
-    {
+    } else if is_cache(leaf.as_str()) {
         AiClass::Cache
-    } else if matches!(
-        leaf,
-        "log" | "logs" | "debug" | ".last-cleanup" | ".last-update-result.json"
-    ) || leaf.ends_with(".log")
-    {
+    } else if is_log(leaf.as_str()) {
         AiClass::Log
-    } else if matches!(
-        leaf,
-        "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
-    ) || leaf.ends_with(".jsonl")
-    {
+    } else if is_history(leaf.as_str()) {
         AiClass::History
-    } else if leaf.contains("settings") || leaf.contains("config") || leaf == "argv.json" {
+    } else if is_settings(leaf.as_str()) {
         AiClass::Settings
     } else {
         AiClass::Other

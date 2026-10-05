@@ -2,13 +2,15 @@
 
 use crate::classify::{
     advise_context, classify_name, estimated_prompt_tokens_with_files, AiClass, ContextAdvice,
+    is_cache, is_history, leaf_name,
 };
 use crate::gold::{GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH};
 
-/// Substring classifier an agent improvises without SweepLoom.
+/// Simplified classifier an agent improvises without SweepLoom.
+/// Uses reusable helpers for cache/history but naive secret check (no .md exception).
 fn classify_without(name: &str) -> AiClass {
-    let lower = name.replace('\\', "/").to_ascii_lowercase();
-    let leaf = lower.rsplit('/').next().unwrap_or(lower.as_str());
+    let leaf = leaf_name(name);
+    // Naive secret check without the sophistication of is_secret()
     if leaf.contains("credential")
         || leaf.contains("secret")
         || leaf.contains("token")
@@ -17,9 +19,9 @@ fn classify_without(name: &str) -> AiClass {
         || leaf == "auth.json"
     {
         AiClass::Secret
-    } else if leaf.contains("cache") {
+    } else if is_cache(leaf.as_str()) {
         AiClass::Cache
-    } else if leaf.ends_with(".jsonl") || matches!(leaf, "history" | "projects" | "sessions") {
+    } else if is_history(leaf.as_str()) {
         AiClass::History
     } else {
         AiClass::Other
