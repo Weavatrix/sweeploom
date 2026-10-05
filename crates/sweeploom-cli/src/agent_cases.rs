@@ -88,10 +88,24 @@ pub const PRODUCT_MARKERS: &[&str] = &["SweepLoom", "sweeploom", "sweeploom-mcp"
 #[must_use]
 pub fn is_silent_ask(ask: &str) -> bool {
     let lower = ask.to_ascii_lowercase();
-    !ask.contains("SweepLoom")
-        && !lower.contains("sweeploom.exe")
-        && !lower.contains("sweeploom-mcp")
-        && !lower.contains("use sweeploom")
+    !PRODUCT_MARKERS.iter().any(|marker| {
+        let marker = marker.to_ascii_lowercase();
+        if marker == "sweeploom" {
+            // Crate paths like `sweeploom-ai` are not product mentions.
+            ask_mentions_cli_name(&lower)
+        } else {
+            lower.contains(&marker)
+        }
+    })
+}
+
+fn ask_mentions_cli_name(lower: &str) -> bool {
+    lower.contains("sweeploom.exe")
+        || lower.contains("sweeploom-mcp")
+        || lower.contains("use sweeploom")
+        || lower
+            .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '-')
+            .any(|token| token == "sweeploom")
 }
 
 #[cfg(test)]
@@ -125,6 +139,20 @@ mod tests {
             assert!(!question.why.is_empty(), "{}", question.id);
             assert!(!question.good.is_empty(), "{}", question.id);
         }
+    }
+
+    #[test]
+    fn lowercase_sweeploom_in_ask_is_not_silent() {
+        assert!(
+            !is_silent_ask("Run sweeploom scan on my home folder and list AI stores."),
+            "bare 'sweeploom' must not count as a silent ask"
+        );
+        assert!(
+            is_silent_ask(
+                "Verify classify_legacy in crates/sweeploom-ai/src/classify_bench.rs matches classify_without."
+            ),
+            "crate paths must stay silent"
+        );
     }
 
     #[test]
