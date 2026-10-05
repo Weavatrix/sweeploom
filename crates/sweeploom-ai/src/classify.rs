@@ -232,7 +232,7 @@ fn is_settings(leaf: &str) -> bool {
         || matches!(leaf, "argv.json" | "mcp.json" | ".mcp.json")
 }
 
-fn leaf_name(name: &str) -> String {
+pub(crate) fn leaf_name(name: &str) -> String {
     name.replace('\\', "/")
         .rsplit('/')
         .next()
@@ -240,10 +240,40 @@ fn leaf_name(name: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Naive substring secret match shared by benchmark stand-in classifiers.
+#[must_use]
+pub(crate) fn bench_naive_secret_leaf(leaf: &str) -> bool {
+    leaf.contains("credential")
+        || leaf.contains("secret")
+        || leaf.contains("token")
+        || leaf.contains("password")
+        || leaf.contains(".auth")
+        || leaf == "auth.json"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn bench_naive_secret_matches_stand_in_expectations() {
+        for (name, expect) in [
+            (".credentials.json", true),
+            ("auth.json", true),
+            ("token.txt", true),
+            ("password.json", true),
+            ("password-reset.md", true),
+            ("AGENTS.md", false),
+            ("cache", false),
+        ] {
+            assert_eq!(
+                bench_naive_secret_leaf(&leaf_name(name)),
+                expect,
+                "{name}"
+            );
+        }
+    }
 
     #[test]
     fn secrets_and_sqlite_cannot_clean() {
