@@ -105,12 +105,16 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<
     while index < items.len() {
         match items[index].as_str() {
             "--free-ram" => {
-                index += 1;
-                free_ram = items.get(index).and_then(|item| item.parse().ok());
+                if let Some(value) = items.get(index + 1).and_then(|item| item.parse().ok()) {
+                    index += 1;
+                    free_ram = Some(value);
+                }
             }
             "--reduce-cpu" => {
-                index += 1;
-                reduce_cpu = items.get(index).and_then(|item| item.parse().ok());
+                if let Some(value) = items.get(index + 1).and_then(|item| item.parse().ok()) {
+                    index += 1;
+                    reduce_cpu = Some(value);
+                }
             }
             "--quiet" => quiet = true,
             other => {
@@ -144,6 +148,32 @@ mod tests {
                 .into_iter()
             ),
             (None, Some(20.0), true)
+        );
+    }
+
+    #[test]
+    fn value_flags_do_not_swallow_following_flags() {
+        // `--free-ram` / `--reduce-cpu` used to consume the next argv token even
+        // when it was another flag, so `--quiet` never flipped the plan bit and
+        // `plan_quiet_workstation` was a dead production path.
+        assert_eq!(
+            parse(["--free-ram".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
+        );
+        assert_eq!(
+            parse(["--reduce-cpu".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
+        );
+        assert_eq!(
+            parse(
+                [
+                    "--free-ram".to_owned(),
+                    "--reduce-cpu".to_owned(),
+                    "15".to_owned()
+                ]
+                .into_iter()
+            ),
+            (None, Some(15.0), false)
         );
     }
 }
