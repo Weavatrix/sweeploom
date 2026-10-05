@@ -87,11 +87,35 @@ pub const PRODUCT_MARKERS: &[&str] = &["SweepLoom", "sweeploom", "sweeploom-mcp"
 /// True when the ask never names the product. Catalog can still be connected.
 #[must_use]
 pub fn is_silent_ask(ask: &str) -> bool {
-    let lower = ask.to_ascii_lowercase();
-    !ask.contains("SweepLoom")
-        && !lower.contains("sweeploom.exe")
-        && !lower.contains("sweeploom-mcp")
-        && !lower.contains("use sweeploom")
+    if ask.contains("SweepLoom") {
+        return false;
+    }
+    !mentions_sweeploom_product(&ask.to_ascii_lowercase())
+}
+
+/// `sweeploom` as the CLI/MCP product, not `sweeploom-ai` / `sweeploom-cli` crate paths.
+fn mentions_sweeploom_product(lower: &str) -> bool {
+    const NEEDLE: &str = "sweeploom";
+    let mut rest = lower;
+    while let Some(idx) = rest.find(NEEDLE) {
+        let after = rest.as_bytes().get(idx + NEEDLE.len()).copied();
+        let before = idx.checked_sub(1).and_then(|i| rest.as_bytes().get(i).copied());
+        let word_start = before.map(|b| !b.is_ascii_alphanumeric()).unwrap_or(true);
+        match after {
+            None => {
+                if word_start {
+                    return true;
+                }
+            }
+            Some(b'-') if rest[idx..].starts_with("sweeploom-mcp") => return true,
+            Some(b'-') => {}
+            Some(b'.') if rest[idx..].starts_with("sweeploom.exe") => return true,
+            Some(b) if !b.is_ascii_alphanumeric() && word_start => return true,
+            _ => {}
+        }
+        rest = &rest[idx + 1..];
+    }
+    false
 }
 
 #[cfg(test)]
@@ -124,6 +148,30 @@ mod tests {
             );
             assert!(!question.why.is_empty(), "{}", question.id);
             assert!(!question.good.is_empty(), "{}", question.id);
+        }
+    }
+
+    #[test]
+    fn lowercase_product_name_is_not_silent() {
+        assert!(!is_silent_ask(
+            "run sweeploom scan on my home folder without naming SweepLoom"
+        ));
+    }
+
+    #[test]
+    fn crate_paths_in_ask_stay_silent() {
+        assert!(is_silent_ask(
+            "Verify classify in crates/sweeploom-ai/src/classify_bench.rs"
+        ));
+    }
+
+    #[test]
+    fn catalogued_product_markers_are_not_silent() {
+        for marker in PRODUCT_MARKERS {
+            assert!(
+                !is_silent_ask(&format!("please use {marker} now")),
+                "{marker} should count as naming the product"
+            );
         }
     }
 
