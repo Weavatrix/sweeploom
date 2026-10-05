@@ -96,6 +96,16 @@ fn planned_ids(
     ids
 }
 
+fn take_value(items: &[String], index: &mut usize) -> Option<String> {
+    match items.get(*index + 1) {
+        Some(value) if !value.starts_with('-') => {
+            *index += 1;
+            Some(value.clone())
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<f32>, bool) {
     let items: Vec<String> = args.collect();
     let mut free_ram = None;
@@ -105,12 +115,10 @@ pub(crate) fn parse(args: impl Iterator<Item = String>) -> (Option<f64>, Option<
     while index < items.len() {
         match items[index].as_str() {
             "--free-ram" => {
-                index += 1;
-                free_ram = items.get(index).and_then(|item| item.parse().ok());
+                free_ram = take_value(&items, &mut index).and_then(|item| item.parse().ok());
             }
             "--reduce-cpu" => {
-                index += 1;
-                reduce_cpu = items.get(index).and_then(|item| item.parse().ok());
+                reduce_cpu = take_value(&items, &mut index).and_then(|item| item.parse().ok());
             }
             "--quiet" => quiet = true,
             other => {
@@ -144,6 +152,29 @@ mod tests {
                 .into_iter()
             ),
             (None, Some(20.0), true)
+        );
+    }
+
+    #[test]
+    fn plan_value_flags_do_not_swallow_following_flags() {
+        assert_eq!(
+            parse(["--free-ram".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
+        );
+        assert_eq!(
+            parse(["--reduce-cpu".to_owned(), "--quiet".to_owned()].into_iter()),
+            (None, None, true)
+        );
+        assert_eq!(
+            parse(
+                [
+                    "--free-ram".to_owned(),
+                    "4".to_owned(),
+                    "--quiet".to_owned()
+                ]
+                .into_iter()
+            ),
+            (Some(4.0), None, true)
         );
     }
 }
