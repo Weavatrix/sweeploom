@@ -487,10 +487,10 @@ fn planned_ids(
     reduce_cpu: Option<f32>,
     quiet: bool,
 ) -> Vec<sweeploom_core::SessionId> {
-    if quiet {
-        return plan_quiet_workstation(sessions, current_project);
-    }
     let mut ids = Vec::new();
+    if quiet {
+        ids.extend(plan_quiet_workstation(sessions, current_project));
+    }
     if let Some(gb) = free_ram_gb {
         ids.extend(plan_free_ram(sessions, (gb * 1_000_000_000.0) as u64));
     }
