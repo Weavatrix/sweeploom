@@ -5,7 +5,8 @@ use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use sweeploom_ai::{
-    advise_context, estimated_prompt_tokens_with_files, inspect_offers, AiClass, ContextAdvice,
+    advise_context, estimated_prompt_tokens_with_files, inspect_offers, AiClass, AiOffer,
+    ContextAdvice,
 };
 use sweeploom_browser::{BrowserPressure, load_snapshot};
 use sweeploom_core::{Candidate, DeletionStrategy, ExecutionContext, ProjectId};
@@ -471,8 +472,28 @@ fn review_rows(root: &Path) -> Vec<ReviewRow> {
                 title: offer.title,
             });
         }
+        rows.extend(ai_cleanup_rows(inspect_offers(&locations)));
     }
     rows
+}
+
+/// AI-store children `list_ai_stores`/`explain_candidate` mark `can_clean` (Cache/Log,
+/// never blocked). Without this, their ids never reach `review_rows`, so `apply_cleanup`
+/// always answers "nothing eligible to apply" for them — a dead path this closes.
+fn ai_cleanup_rows(offers: Vec<AiOffer>) -> Vec<ReviewRow> {
+    offers
+        .into_iter()
+        .flat_map(|offer| offer.entries)
+        .filter(|entry| {
+            entry.candidate.deletion != DeletionStrategy::InspectOnly
+                && !entry.candidate.safety.is_blocked()
+        })
+        .map(|entry| ReviewRow {
+            title: format!("AI {} · {}", entry.class.label(), entry.relative),
+            selected: entry.selected,
+            candidate: entry.candidate,
+        })
+        .collect()
 }
 
 fn sample_processes() -> Vec<sweeploom_core::ProcessSnapshot> {
@@ -530,5 +551,101 @@ mod tests {
             advise_one("AGENTS.md", AiClass::Context, None).label(),
             "keep"
         );
+    }
+
+    fn ai_entry(
+        id: u64,
+        relative: &str,
+        class: AiClass,
+        deletion: DeletionStrategy,
+        blocked: bool,
+    ) -> sweeploom_ai::AiEntry {
+        use sweeploom_core::{
+            ActivityEvidence, Blocker, CandidateId, CandidateKind, CandidateOwner,
+            RebuildAssessment, RebuildCost, SafetyAssessment, UserPolicy,
+        };
+        sweeploom_ai::AiEntry {
+            relative: relative.to_owned(),
+            class,
+            selected: false,
+            candidate: Candidate {
+                id: CandidateId(id),
+                kind: CandidateKind::AiCache,
+                owner: CandidateOwner::Application("claude".to_owned()),
+                path: PathBuf::from(relative),
+                logical_bytes: 1_024,
+                allocated_bytes: None,
+                file_count: 1,
+                activity: ActivityEvidence::default(),
+                safety: if blocked {
+                    SafetyAssessment::blocked(Blocker::ProtectedPath)
+                } else {
+                    SafetyAssessment::review()
+                },
+                rebuild: RebuildAssessment {
+                    cost: RebuildCost::Low,
+                    observed_duration_ms: None,
+                },
+                deletion,
+                evidence: Vec::new(),
+                user_policy: UserPolicy::AskEveryTime,
+            },
+        }
+    }
+
+    // `list_ai_stores`/`explain_candidate` tell an agent that Cache/Log children are
+    // `can_clean` (not blocked, PermanentGenerated) so `apply_cleanup` can act on their
+    // id. Before this fix, `review_rows` never called `inspect_offers`, so no AI-store
+    // id could ever reach `apply_cleanup`'s selection filter: every such request landed
+    // on the "nothing eligible to apply" branch regardless of id. This exercises the
+    // merge/filter this fix adds, independent of the real machine's actual AI stores.
+    #[test]
+    fn ai_cleanup_rows_only_surfaces_cleanable_children() {
+        let offer = AiOffer {
+            title: "AI claude".to_owned(),
+            selected: false,
+            capped: false,
+            candidate: ai_entry(
+                20_000,
+                ".claude",
+                AiClass::Other,
+                DeletionStrategy::InspectOnly,
+                false,
+            )
+            .candidate,
+            entries: vec![
+                ai_entry(
+                    21_000,
+                    "cache",
+                    AiClass::Cache,
+                    DeletionStrategy::PermanentGenerated,
+                    false,
+                ),
+                ai_entry(
+                    21_001,
+                    ".credentials.json",
+                    AiClass::Secret,
+                    DeletionStrategy::InspectOnly,
+                    true,
+                ),
+                ai_entry(
+                    21_002,
+                    "history.jsonl",
+                    AiClass::History,
+                    DeletionStrategy::InspectOnly,
+                    false,
+                ),
+            ],
+        };
+
+        let rows = ai_cleanup_rows(vec![offer]);
+
+        assert_eq!(
+            rows.iter().map(|row| row.candidate.id.0).collect::<Vec<_>>(),
+            vec![21_000],
+            "only the non-blocked, non-InspectOnly cache child should become applyable: {rows:?}"
+        );
+        assert_eq!(rows[0].candidate.deletion, DeletionStrategy::PermanentGenerated);
+        assert!(!rows[0].candidate.safety.is_blocked());
     }
 }
