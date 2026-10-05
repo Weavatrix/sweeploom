@@ -2,7 +2,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use sweeploom_browser::{BrowserPressure, load_snapshot};
+use sweeploom_browser::{BrowserPressure, StoredCompanion, load_snapshot};
 use sweeploom_network::enrich_network;
 use sweeploom_platform::UserLocations;
 use sweeploom_process::ProcessSampler;
@@ -40,15 +40,7 @@ pub fn run() {
         pressure.hosts.len(),
         format_bytes(pressure.rss_bytes())
     );
-    match stored {
-        Some(item) => println!(
-            "tabs={} discard_suggestions={} written_ms={}",
-            item.tabs.tabs.len(),
-            item.tabs.discard_count(now_ms),
-            item.written_unix_ms
-        ),
-        None => println!("tab lastAccessed unavailable without the companion; not shown as zero"),
-    }
+    println!("{}", tab_detail_line(stored.as_ref(), now_ms));
     if pressure.hosts.is_empty() {
         println!("no browser process trees");
         return;
@@ -61,6 +53,45 @@ pub fn run() {
             host.processes,
             format_bytes(host.rss_bytes),
             host.cpu_percent
+        );
+    }
+}
+
+fn tab_detail_line(stored: Option<&StoredCompanion>, now_ms: u64) -> String {
+    match stored {
+        Some(item) if item.is_fresh(now_ms) => format!(
+            "tabs={} discard_suggestions={} written_ms={}",
+            item.tabs.tabs.len(),
+            item.tabs.discard_count(now_ms),
+            item.written_unix_ms
+        ),
+        Some(_) => {
+            "tab lastAccessed unavailable from stale companion snapshot; not shown as current"
+                .to_owned()
+        }
+        None => "tab lastAccessed unavailable without the companion; not shown as zero".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sweeploom_browser::{CompanionTabs, FRESH_MS};
+
+    #[test]
+    fn stale_snapshot_does_not_report_tab_details() {
+        let stored = StoredCompanion {
+            written_unix_ms: 0,
+            tabs: CompanionTabs::default(),
+            instance_id: String::new(),
+            epoch: 0,
+        };
+
+        let line = tab_detail_line(Some(&stored), FRESH_MS + 1);
+
+        assert_eq!(
+            line,
+            "tab lastAccessed unavailable from stale companion snapshot; not shown as current"
         );
     }
 }
