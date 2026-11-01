@@ -16,6 +16,8 @@ pub struct Endpoint {
     pub remote: Option<String>,
     /// True when LISTEN.
     pub listening: bool,
+    /// Interface or control name taken from this socket. Empty when it names none.
+    pub link: Option<String>,
 }
 
 /// Attach connection metadata to snapshots. Byte rates stay capability-gated.
@@ -86,7 +88,22 @@ fn snapshot_from(
             .filter_map(|item| item.remote.clone())
             .collect(),
         peers: peers::attach(endpoints),
+        links: side_links(endpoints),
     }
+}
+
+fn side_links(endpoints: &[Endpoint]) -> Vec<String> {
+    let mut links = Vec::new();
+    for item in endpoints {
+        let Some(link) = item.link.clone() else {
+            continue;
+        };
+        if item.remote.is_some() || links.contains(&link) {
+            continue;
+        }
+        links.push(link);
+    }
+    links
 }
 
 fn load_pid_endpoints() -> HashMap<u32, Vec<Endpoint>> {
@@ -136,6 +153,8 @@ mod linux;
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod macos_link;
 
 mod names;
 mod nets;
@@ -158,5 +177,40 @@ mod tests {
         let snap = snapshot_from(&[], None, false);
         assert!(!snap.byte_rate_available);
         assert_eq!(snap.observed_rx_bytes, 0);
+    }
+
+    #[test]
+    fn side_links_skip_a_peer_and_repeat_names_once() {
+        let snap = snapshot_from(
+            &[
+                Endpoint {
+                    local_port: 54000,
+                    remote: Some("1.2.3.4:443".to_owned()),
+                    listening: false,
+                    link: Some("Wi-Fi (en0)".to_owned()),
+                },
+                Endpoint {
+                    local_port: 0,
+                    remote: None,
+                    listening: false,
+                    link: Some("Bluetooth (com.apple.bluetooth)".to_owned()),
+                },
+                Endpoint {
+                    local_port: 0,
+                    remote: None,
+                    listening: false,
+                    link: Some("Bluetooth (com.apple.bluetooth)".to_owned()),
+                },
+            ],
+            None,
+            false,
+        );
+        assert_eq!(
+            snap.links,
+            vec!["Bluetooth (com.apple.bluetooth)".to_owned()]
+        );
+        assert_eq!(snap.peers[0].link.as_deref(), Some("Wi-Fi (en0)"));
+        assert_eq!(snap.peers[0].local_port, 54000);
+        assert_eq!(snap.peers[0].remote_port, 443);
     }
 }

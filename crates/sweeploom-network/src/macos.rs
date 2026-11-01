@@ -24,8 +24,13 @@ const INI_IPV4: u8 = 0x1;
 const INI_IPV6: u8 = 0x2;
 const KIND_TCP: i32 = 2;
 const KIND_IN: i32 = 1;
+/// `SOCKINFO_NDRV` and `SOCKINFO_KERN_CTL` in `proc_info.h`.
+const KIND_NDRV: i32 = 4;
+const KIND_KCTL: i32 = 6;
 const LISTEN: i32 = 1;
 const FD_SOCKET: u32 = 2;
+const MAX_SOCKETS: usize = 32;
+const MAX_SIDE_LINKS: usize = 8;
 
 static CACHE: Mutex<Option<HashMap<u32, Vec<Endpoint>>>> = Mutex::new(None);
 static STARTED: OnceLock<()> = OnceLock::new();
@@ -56,6 +61,7 @@ pub(super) fn load() -> HashMap<u32, Vec<Endpoint>> {
 }
 
 fn scan() -> HashMap<u32, Vec<Endpoint>> {
+    super::macos_link::refresh();
     let mut out = HashMap::new();
     for pid in list_pids() {
         let sockets = sockets_of(pid);
@@ -87,20 +93,36 @@ fn list_pids() -> Vec<u32> {
 fn sockets_of(pid: u32) -> Vec<Endpoint> {
     let fds = fd_bytes(pid as i32);
     let mut out = Vec::new();
+    let mut traffic = 0_usize;
+    let mut sides = 0_usize;
     for chunk in fds.chunks_exact(FD_INFO) {
+        if traffic == MAX_SOCKETS {
+            break;
+        }
         let fd = i32::from_le_bytes(chunk[0..4].try_into().unwrap_or([0; 4]));
         let kind = u32::from_le_bytes(chunk[4..8].try_into().unwrap_or([0; 4]));
         if kind != FD_SOCKET {
             continue;
         }
-        if let Some(endpoint) = socket_endpoint(pid as i32, fd) {
-            out.push(endpoint);
+        let Some(endpoint) = socket_endpoint(pid as i32, fd) else {
+            continue;
+        };
+        if side_only(&endpoint) {
+            if sides < MAX_SIDE_LINKS {
+                sides += 1;
+                out.push(endpoint);
+            }
+            continue;
         }
-        if out.len() == 32 {
-            break;
-        }
+        traffic += 1;
+        out.push(endpoint);
     }
     out
+}
+
+/// A control or driver socket. It names a link and is not a port.
+fn side_only(endpoint: &Endpoint) -> bool {
+    endpoint.local_port == 0 && endpoint.remote.is_none() && !endpoint.listening
 }
 
 fn fd_bytes(pid: i32) -> Vec<u8> {
@@ -132,15 +154,26 @@ fn endpoint_from_socket(info: &[u8]) -> Option<Endpoint> {
         return None;
     }
     let kind = i32_at(info, SOCK_KIND)?;
+    if kind == KIND_NDRV || kind == KIND_KCTL {
+        let link = super::macos_link::link_of(info, kind)?;
+        return Some(Endpoint {
+            local_port: 0,
+            remote: None,
+            listening: false,
+            link: Some(link),
+        });
+    }
     let local = port_at(info, LOCAL_PORT)?;
     if local == 0 {
         return None;
     }
+    let link = super::macos_link::link_of(info, kind);
     if kind == KIND_IN {
         return Some(Endpoint {
             local_port: local,
             remote: None,
             listening: true,
+            link,
         });
     }
     if kind != KIND_TCP {
@@ -158,6 +191,7 @@ fn endpoint_from_socket(info: &[u8]) -> Option<Endpoint> {
         local_port: local,
         remote,
         listening,
+        link,
     })
 }
 

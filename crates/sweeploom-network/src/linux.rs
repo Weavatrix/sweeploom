@@ -80,6 +80,7 @@ fn parse_table(path: &str, into: &mut HashMap<u64, Endpoint>) {
                 local_port,
                 remote: remote_label,
                 listening,
+                link: None,
             },
         );
     }

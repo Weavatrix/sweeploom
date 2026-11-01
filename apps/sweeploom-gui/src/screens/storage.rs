@@ -24,6 +24,7 @@ pub fn ui_storage(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     crate::folder_access_ui::onboarding(app, ui);
     let map = disk_map::toggle(ui);
     if map {
+        crate::disk_history::recall_latest(app);
         if let Some(path) = disk_map::pick(ui, &app.volumes, &app.scan_root) {
             app.scan_root = path;
         }

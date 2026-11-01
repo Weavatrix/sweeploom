@@ -32,6 +32,26 @@ pub(crate) fn history_link(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
 }
 
+/// Show the newest saved Explorer scan when the map has nothing live yet.
+pub(crate) fn recall_latest(app: &mut SweepLoomApp) {
+    if app.inventory.is_some() || app.scan_rx.is_some() {
+        return;
+    }
+    let Some(index) = app.scan_history.scans().len().checked_sub(1) else {
+        return;
+    };
+    let Some(saved) = app.scan_history.scans().get(index).cloned() else {
+        return;
+    };
+    app.scan_root = saved.report.root.display().to_string();
+    app.scan_entries = saved.report.entries;
+    app.scan_bytes = saved.report.tree.disk_bytes();
+    app.inventory = Some(saved.report);
+    app.inventory_at = Some(saved.at);
+    app.inventory_cached = true;
+    app.inventory_error = None;
+}
+
 pub(crate) fn open_scan(app: &mut SweepLoomApp, index: usize) {
     if app.scan_rx.is_some() {
         return;

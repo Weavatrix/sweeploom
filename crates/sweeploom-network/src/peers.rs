@@ -44,6 +44,9 @@ fn peer_of(endpoint: &Endpoint, listening: &HashSet<u16>) -> Option<NetPeer> {
         } else {
             remote_port
         },
+        local_port: endpoint.local_port,
+        remote_port,
+        link: endpoint.link.clone(),
     })
 }
 
@@ -71,16 +74,19 @@ mod tests {
                 local_port: 8795,
                 remote: None,
                 listening: true,
+                link: None,
             },
             Endpoint {
                 local_port: 8795,
                 remote: Some("1.2.3.4:51000".to_owned()),
                 listening: false,
+                link: None,
             },
             Endpoint {
                 local_port: 54000,
                 remote: Some("[2001:db8::1]:443".to_owned()),
                 listening: false,
+                link: Some("Wi-Fi (en0)".to_owned()),
             },
         ]);
         assert!(
@@ -88,10 +94,18 @@ mod tests {
                 .iter()
                 .any(|peer| { peer.inbound && peer.port == 8795 && peer.address == "1.2.3.4" })
         );
+        assert!(peers.iter().any(|peer| {
+            !peer.inbound
+                && peer.port == 443
+                && peer.local_port == 54000
+                && peer.remote_port == 443
+                && peer.address == "2001:db8::1"
+                && peer.link.as_deref() == Some("Wi-Fi (en0)")
+        }));
         assert!(
-            peers
-                .iter()
-                .any(|peer| { !peer.inbound && peer.port == 443 && peer.address == "2001:db8::1" })
+            peers.iter().any(|peer| {
+                peer.inbound && peer.local_port == 8795 && peer.remote_port == 51000
+            })
         );
     }
 
@@ -101,6 +115,7 @@ mod tests {
             local_port: 40000,
             remote: Some("127.0.0.1:443".to_owned()),
             listening: false,
+            link: None,
         }]);
         assert_eq!(peers[0].host, "this Mac");
         assert_eq!(peers[0].address, "127.0.0.1");

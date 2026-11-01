@@ -12,6 +12,8 @@ use super::network_detail::{self, After};
 
 #[path = "network_table.rs"]
 mod table;
+#[path = "network_text.rs"]
+mod text;
 
 struct Row {
     key: ProcessKey,
@@ -181,9 +183,7 @@ fn peer_cell(peers: &[NetPeer], fallback: &[String], inbound: bool) -> (String, 
 pub(super) fn direction_lines(peers: &[NetPeer], inbound: bool, with_address: bool) -> Vec<String> {
     let mut grouped: Vec<(NetPeer, usize)> = Vec::new();
     for peer in peers.iter().filter(|item| item.inbound == inbound) {
-        if let Some(found) = grouped.iter_mut().find(|item| {
-            item.0.host == peer.host && item.0.address == peer.address && item.0.port == peer.port
-        }) {
+        if let Some(found) = grouped.iter_mut().find(|item| text::same(&item.0, peer)) {
             found.1 += 1;
         } else {
             grouped.push((peer.clone(), 1));
@@ -191,50 +191,8 @@ pub(super) fn direction_lines(peers: &[NetPeer], inbound: bool, with_address: bo
     }
     grouped
         .into_iter()
-        .map(|(peer, count)| peer_text(&peer, count, with_address))
+        .map(|(peer, count)| text::line(&peer, count, with_address))
         .collect()
-}
-
-fn peer_text(peer: &NetPeer, count: usize, with_address: bool) -> String {
-    let host = bracket_ip(&peer.host);
-    let who = if with_address && peer.host != peer.address {
-        format!("{host} · {}", bracket_ip(&peer.address))
-    } else {
-        host
-    };
-    let service = service(peer.port)
-        .map(|name| format!(" · {name}"))
-        .unwrap_or_default();
-    let times = if count > 1 {
-        format!(" ×{count}")
-    } else {
-        String::new()
-    };
-    if peer.inbound {
-        format!("{who} on :{}{service}{times}", peer.port)
-    } else {
-        format!("{who}:{}{service}{times}", peer.port)
-    }
-}
-
-fn bracket_ip(host: &str) -> String {
-    if host.contains(':') {
-        format!("[{host}]")
-    } else {
-        host.to_owned()
-    }
-}
-
-fn service(port: u16) -> Option<&'static str> {
-    match port {
-        80 => Some("HTTP"),
-        443 => Some("HTTPS"),
-        22 => Some("SSH"),
-        53 => Some("DNS"),
-        5223 => Some("Apple push"),
-        5228 => Some("Google"),
-        _ => None,
-    }
 }
 
 /// Cell text, then the full list for the hover (one entry per line).

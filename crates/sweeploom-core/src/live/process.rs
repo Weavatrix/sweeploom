@@ -42,6 +42,15 @@ pub struct NetPeer {
     pub address: String,
     /// Service port. Local listen port when inbound, remote port otherwise.
     pub port: u16,
+    /// Local port of this socket. Zero in snapshots saved before the field existed.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub local_port: u16,
+    /// The other side's port. Same as `port` when this process dialed out.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub remote_port: u16,
+    /// Interface or control name, only when the socket itself names it.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub link: Option<String>,
 }
 
 /// Best-effort network counters for one process.
@@ -63,6 +72,9 @@ pub struct NetworkSnapshot {
     /// Established peers, with direction. Empty when connections were not read.
     #[cfg_attr(feature = "serde", serde(default))]
     pub peers: Vec<NetPeer>,
+    /// Interface or control names for sockets that are not a remote peer.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub links: Vec<String>,
 }
 
 /// One sampled process.

@@ -23,11 +23,13 @@ pub fn load() -> HashMap<u32, Vec<Endpoint>> {
                 remote: (tcp.state != TcpState::Listen)
                     .then(|| format!("{}:{}", tcp.remote_addr, tcp.remote_port)),
                 listening: tcp.state == TcpState::Listen,
+                link: None,
             },
             ProtocolSocketInfo::Udp(udp) => Endpoint {
                 local_port: udp.local_port,
                 remote: None,
                 listening: true,
+                link: None,
             },
         };
         for pid in socket.associated_pids {

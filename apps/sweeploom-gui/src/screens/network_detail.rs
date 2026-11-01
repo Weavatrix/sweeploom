@@ -51,8 +51,18 @@ fn socket_block(ui: &mut egui::Ui, process: &ProcessSnapshot) {
     stacked(ui, "To", &to);
     stacked(ui, "From", &from);
     stacked(ui, "Listen", &listen);
-    if (to != "—" || from != "—") && pointer(ui.button("Copy peers")).clicked() {
-        ui.ctx().copy_text(format!("To\n{to}\nFrom\n{from}"));
+    let links = joined(net.links.iter().cloned());
+    if links != "—" {
+        stacked(ui, "Link", &links);
+    }
+    let copied = if links == "—" {
+        format!("To\n{to}\nFrom\n{from}")
+    } else {
+        format!("To\n{to}\nFrom\n{from}\nLink\n{links}")
+    };
+    if (to != "—" || from != "—" || links != "—") && pointer(ui.button("Copy peers")).clicked()
+    {
+        ui.ctx().copy_text(copied);
     }
     ui.add_space(4.0);
 }
