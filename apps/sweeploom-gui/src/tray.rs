@@ -35,7 +35,8 @@ fn command_from_id(id: &str) -> Option<TrayCommand> {
         "overview" => TrayCommand::Open(Dest::Screen(Nav::Overview)),
         "sessions" => TrayCommand::Open(Dest::Screen(Nav::Sessions)),
         "review" => TrayCommand::Open(Dest::ProjectOutput),
-        "projects" => TrayCommand::Open(Dest::Screen(Nav::Projects)),
+        "projects" => TrayCommand::Open(Dest::Projects),
+        "network" => TrayCommand::Open(Dest::Screen(Nav::Network)),
         "browser" => TrayCommand::Open(Dest::Screen(Nav::Browser)),
         "ai" => TrayCommand::Open(Dest::Screen(Nav::Ai)),
         "explorer" => TrayCommand::Open(Dest::Screen(Nav::Explorer)),
@@ -125,6 +126,7 @@ mod native {
         if !crate::edition::STORE {
             append_item(menu, items, "sessions", "Sessions")?;
         }
+        append_item(menu, items, "network", "Network")?;
         append_item(menu, items, "review", "Cleanup")?;
         append_item(menu, items, "projects", "Projects")?;
         if !crate::edition::STORE {
@@ -174,6 +176,12 @@ mod native {
         Icon::from_rgba(rgba, width, height).ok()
     }
 
+    /// Menu-bar text: CPU share and RAM in use. macOS shows `title` beside the icon.
+    pub fn set_meter(tray: &TrayIconHandle, title: &str) {
+        tray._icon.set_title(Some(title));
+        let _ = tray._icon.set_tooltip(Some(format!("SweepLoom · {title}")));
+    }
+
     /// Forward tray/menu clicks into the GUI event loop.
     pub fn install_wake(ctx: eframe::egui::Context) {
         let _ = bridge().wake.set(ctx);
@@ -191,7 +199,7 @@ mod native {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-pub use native::{TrayIconHandle, create, install_wake, poll};
+pub use native::{TrayIconHandle, create, install_wake, poll, set_meter};
 
 #[cfg(not(any(windows, target_os = "macos")))]
 /// Placeholder when the OS has no tray backend.
@@ -212,6 +220,10 @@ pub fn poll() -> Option<TrayCommand> {
 #[cfg(not(any(windows, target_os = "macos")))]
 /// No-op.
 pub fn install_wake(_ctx: eframe::egui::Context) {}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+/// No menu bar text on this OS.
+pub fn set_meter(_tray: &TrayIconHandle, _title: &str) {}
 
 #[cfg(test)]
 mod tests {

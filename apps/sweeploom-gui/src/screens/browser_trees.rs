@@ -123,7 +123,9 @@ fn draw_table(
     } else {
         40.0
     };
-    let height = (ui.available_height() - reserve).max(140.0);
+    // Header sits outside the scroll body, same as the other tables.
+    let header_height = 30.0 + ui.spacing().item_spacing.y;
+    let height = (ui.available_height() - reserve - header_height).max(140.0);
     let count = rows.len();
     let mut selected = std::mem::take(&mut app.browser.tree_ids);
     let mut opened = app.browser.selected_tree;
@@ -215,7 +217,9 @@ fn fill_row(
         ui.label(format_bytes(item.rss));
     });
     row.col(|ui| {
-        ui.label(format!("{:.1}%", item.cpu));
+        let cores = crate::widgets::logical_cores(ui.ctx());
+        ui.label(crate::format::cpu_percent_label(item.cpu, cores))
+            .on_hover_text(crate::format::cpu_hover(item.cpu, cores));
     });
     row.col(|ui| {
         crate::widgets::status_pill(ui, &item.status);
@@ -235,10 +239,13 @@ fn summary(ui: &mut eframe::egui::Ui, pressure: &BrowserPressure) {
             label: host.family.to_string(),
             value: host.rss_bytes as f64,
             detail: format!(
-                "{} · {} procs · {:.1}% CPU",
+                "{} · {} procs · {}",
                 format_bytes(host.rss_bytes),
                 host.processes,
-                host.cpu_percent
+                crate::format::cpu_percent_label(
+                    host.cpu_percent,
+                    crate::widgets::logical_cores(ui.ctx()),
+                )
             ),
             color: crate::theme::series(ui, index),
         })

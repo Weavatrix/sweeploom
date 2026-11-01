@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use eframe::egui::{self, RichText};
 use sweeploom_storage::DiskUsage;
 
-use super::super::project_rows::{ProjectGroup, size_caption};
+use super::super::project_rows::{ProjectCard, ProjectGroup, size_caption};
 use crate::app::SweepLoomApp;
 use crate::disk_actions::{self, PathAction};
 use crate::{theme, widgets};
@@ -95,12 +95,9 @@ pub(super) fn group_row(
         }
     });
     row.col(|ui| {
-        let kind = if group == ProjectGroup::Kind {
-            "Kind"
-        } else {
-            "Folder"
-        };
-        ui.label(RichText::new(kind).color(theme::muted(ui)));
+        if group == ProjectGroup::Kind {
+            ui.label(RichText::new("Kind").color(theme::muted(ui)));
+        }
     });
     row.col(|ui| {
         ui.label(RichText::new(size_caption(line.bytes, None)).strong())
@@ -108,9 +105,6 @@ pub(super) fn group_row(
     });
     row.col(|_ui| {});
     row.col(|_ui| {});
-    if group == ProjectGroup::Parent {
-        disk_actions::menu(&row.response(), &PathBuf::from(line.key), state.action);
-    }
 }
 
 pub(super) fn project_row(
@@ -127,7 +121,7 @@ pub(super) fn project_row(
         widgets::check(ui, &mut selected);
     });
     row.col(|ui| {
-        if group != ProjectGroup::None {
+        if indented(group, &app.project_cards, &card.folder_key) {
             ui.add_space(22.0);
         }
         let path = card.path.display().to_string();
@@ -179,5 +173,89 @@ pub(super) fn project_row(
     } else {
         state.selection.remove(&card.path);
     }
-    disk_actions::menu(&row.response(), &card.path, state.action);
+    // Clean generated files in this project. The project folder itself stays.
+    disk_actions::menu(&row.response(), &card.path, state.action, false);
+}
+
+pub(super) fn artifact_row(
+    app: &SweepLoomApp,
+    row: &mut egui_extras::TableRow<'_, '_>,
+    group: ProjectGroup,
+    project: usize,
+    bit: usize,
+    state: &mut RowState<'_>,
+) {
+    let card = &app.project_cards[project];
+    let Some(item) = card.generated.get(bit) else {
+        return;
+    };
+    let path = item.path.clone();
+    let title = item.title.clone();
+    let bytes = item.bytes;
+    let folder_key = card.folder_key.clone();
+    let relative = path
+        .strip_prefix(&card.path)
+        .map(|rest| rest.display().to_string())
+        .unwrap_or_else(|_| path.display().to_string());
+    let mut selected = state.selection.contains(&path);
+    row.set_selected(selected);
+    row.col(|ui| {
+        widgets::check(ui, &mut selected);
+    });
+    row.col(|ui| {
+        let nest = if indented(group, &app.project_cards, &folder_key) {
+            40.0
+        } else {
+            22.0
+        };
+        ui.add_space(nest);
+        let detail = if relative == title {
+            "In this project".to_owned()
+        } else {
+            relative.clone()
+        };
+        let response = widgets::two_line(ui, title.as_str(), &detail)
+            .interact(egui::Sense::click())
+            .on_hover_text(format!(
+                "Generated output. Clean removes {relative}, not the project folder."
+            ));
+        if response.clicked() {
+            selected = !selected;
+        }
+    });
+    row.col(|ui| {
+        ui.label(RichText::new("Generated").color(theme::muted(ui)));
+    });
+    row.col(|ui| {
+        ui.label(crate::format::format_bytes(bytes))
+            .on_hover_text("Size of this generated folder.");
+    });
+    row.col(|_ui| {});
+    row.col(|ui| {
+        ui.add(egui::Label::new(&relative).truncate())
+            .on_hover_text(&relative);
+    });
+    if selected {
+        state.selection.insert(path.clone());
+    } else {
+        state.selection.remove(&path);
+    }
+    disk_actions::menu(&row.response(), &path, state.action, false);
+}
+
+/// Kind groups always have a header. A parent group exists only when several
+/// projects share an outer project, so a lone repo is not indented under a
+/// folder that is not a project.
+fn indented(group: ProjectGroup, cards: &[ProjectCard], folder_key: &str) -> bool {
+    match group {
+        ProjectGroup::None => false,
+        ProjectGroup::Kind => true,
+        ProjectGroup::Parent => {
+            cards
+                .iter()
+                .filter(|card| card.folder_key == folder_key)
+                .count()
+                > 1
+        }
+    }
 }

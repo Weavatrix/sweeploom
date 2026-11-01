@@ -19,13 +19,15 @@ pub fn group_sessions(processes: &[ProcessSnapshot]) -> Vec<LiveSession> {
         .iter()
         .map(|process| (process.key, process))
         .collect();
+    let children = child_index(processes);
+    let kinds = kind_index(processes);
     let mut assigned: HashSet<ProcessKey> = HashSet::new();
     let mut sessions = Vec::new();
 
     let mut roots: Vec<&ProcessSnapshot> = processes
         .iter()
-        .filter(|process| classify_process(process).is_some())
-        .filter(|process| is_owning_root(process, &by_key))
+        .filter(|process| kinds.contains_key(&process.key))
+        .filter(|process| is_owning_root(process, &by_key, &kinds))
         .collect();
     roots.sort_by_key(|process| ancestry_depth(process, &by_key));
 
@@ -33,10 +35,11 @@ pub fn group_sessions(processes: &[ProcessSnapshot]) -> Vec<LiveSession> {
         if assigned.contains(&root.key) {
             continue;
         }
-        let kind = classify_process(root)
-            .map(|item| item.kind)
+        let kind = kinds
+            .get(&root.key)
+            .copied()
             .unwrap_or(SessionKind::Unknown);
-        let members = collect_descendants(root.key, processes, &by_key, &assigned);
+        let members = collect_descendants(root.key, &kinds, &children, &assigned);
         for member in &members {
             assigned.insert(*member);
         }
@@ -50,7 +53,7 @@ pub fn group_sessions(processes: &[ProcessSnapshot]) -> Vec<LiveSession> {
         {
             continue;
         }
-        let members = collect_unassigned(process.key, processes, &assigned);
+        let members = collect_unassigned(process.key, &by_key, &children, &assigned);
         for member in &members {
             assigned.insert(*member);
         }
@@ -70,11 +73,19 @@ fn session_id(root: ProcessKey) -> SessionId {
     SessionId(u64::from(root.pid) << 32 ^ root.started_at_unix_ms)
 }
 
+fn kind_index(processes: &[ProcessSnapshot]) -> HashMap<ProcessKey, SessionKind> {
+    processes
+        .iter()
+        .filter_map(|process| classify_process(process).map(|item| (process.key, item.kind)))
+        .collect()
+}
+
 fn is_owning_root(
     process: &ProcessSnapshot,
     by_key: &HashMap<ProcessKey, &ProcessSnapshot>,
+    kinds: &HashMap<ProcessKey, SessionKind>,
 ) -> bool {
-    let Some(kind) = classify_process(process).map(|item| item.kind) else {
+    let Some(kind) = kinds.get(&process.key).copied() else {
         return false;
     };
     let mut parent = process.parent;
@@ -82,7 +93,7 @@ fn is_owning_root(
         let Some(item) = by_key.get(&key) else {
             break;
         };
-        if classify_process(item).is_some_and(|found| found.kind == kind) {
+        if kinds.get(&item.key).is_some_and(|found| *found == kind) {
             return false;
         }
         parent = item.parent;
@@ -106,40 +117,32 @@ fn ancestry_depth(
     depth
 }
 
-fn collect_descendants(
-    root: ProcessKey,
-    processes: &[ProcessSnapshot],
-    by_key: &HashMap<ProcessKey, &ProcessSnapshot>,
-    assigned: &HashSet<ProcessKey>,
-) -> Vec<ProcessKey> {
-    let mut members = vec![root];
-    let root_kind = by_key
-        .get(&root)
-        .and_then(|process| classify_process(process))
-        .map(|item| item.kind);
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for process in processes {
-            if members.contains(&process.key) || assigned.contains(&process.key) {
-                continue;
-            }
-            let Some(parent) = process.parent else {
-                continue;
-            };
-            if !members.contains(&parent) {
-                continue;
-            }
-            if let Some(child) = classify_process(process)
-                && Some(child.kind) != root_kind
-            {
-                continue;
-            }
-            members.push(process.key);
-            changed = true;
+fn child_index(processes: &[ProcessSnapshot]) -> HashMap<ProcessKey, Vec<ProcessKey>> {
+    let mut children: HashMap<ProcessKey, Vec<ProcessKey>> = HashMap::new();
+    for process in processes {
+        if let Some(parent) = process.parent {
+            children.entry(parent).or_default().push(process.key);
         }
     }
-    members
+    children
+}
+
+fn collect_descendants(
+    root: ProcessKey,
+    kinds: &HashMap<ProcessKey, SessionKind>,
+    children: &HashMap<ProcessKey, Vec<ProcessKey>>,
+    assigned: &HashSet<ProcessKey>,
+) -> Vec<ProcessKey> {
+    let root_kind = kinds.get(&root).copied();
+    walk_tree(root, children, |key| {
+        if assigned.contains(&key) {
+            return false;
+        }
+        kinds
+            .get(&key)
+            .copied()
+            .is_none_or(|kind| Some(kind) == root_kind)
+    })
 }
 
 fn leftover_waits_for_parent(
@@ -160,27 +163,41 @@ fn leftover_waits_for_parent(
 
 fn collect_unassigned(
     root: ProcessKey,
-    processes: &[ProcessSnapshot],
+    by_key: &HashMap<ProcessKey, &ProcessSnapshot>,
+    children: &HashMap<ProcessKey, Vec<ProcessKey>>,
     assigned: &HashSet<ProcessKey>,
 ) -> Vec<ProcessKey> {
+    walk_tree(root, children, |key| {
+        if assigned.contains(&key) {
+            return false;
+        }
+        by_key
+            .get(&key)
+            .is_some_and(|process| process.safety_class != ProcessSafetyClass::SystemCritical)
+    })
+}
+
+/// Parent links are recorded in snapshot order, then walked once.
+fn walk_tree(
+    root: ProcessKey,
+    children: &HashMap<ProcessKey, Vec<ProcessKey>>,
+    mut take: impl FnMut(ProcessKey) -> bool,
+) -> Vec<ProcessKey> {
     let mut members = vec![root];
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for process in processes {
-            if assigned.contains(&process.key)
-                || members.contains(&process.key)
-                || process.safety_class == ProcessSafetyClass::SystemCritical
-            {
+    let mut seen = HashSet::from([root]);
+    let mut index = 0;
+    while index < members.len() {
+        let parent = members[index];
+        index += 1;
+        let Some(kids) = children.get(&parent) else {
+            continue;
+        };
+        for key in kids {
+            if seen.contains(key) || !take(*key) {
                 continue;
             }
-            let Some(parent) = process.parent else {
-                continue;
-            };
-            if members.contains(&parent) {
-                members.push(process.key);
-                changed = true;
-            }
+            seen.insert(*key);
+            members.push(*key);
         }
     }
     members

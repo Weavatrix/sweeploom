@@ -148,7 +148,8 @@ fn apply_policy(session: &mut LiveSession, input: ForgottenInput) {
         session.recommendation.recommendation = Recommendation::Keep;
         return;
     }
-    if input.cpu_percent > 15.0 {
+    // 100 on this scale is one full logical core. A fraction of one core is ordinary.
+    if input.cpu_percent > 100.0 {
         session.activity = SessionActivity::RunawayCpu;
         session.recommendation.recommendation = Recommendation::Keep;
         return;

@@ -33,7 +33,8 @@ fn restart_restores_explorer_trees_project_sizes_and_growth() {
     let report =
         sweeploom_storage::scan_inventory(&project, sweeploom_storage::InventoryLimits::gui())
             .unwrap();
-    history.record_scan(&report, 1000);
+    history.queue_explorer(prepare_explorer(&report, 1000));
+    assert!(!history.drain_explorer(usize::MAX));
     history.record_batch(
         Source::Projects,
         value(project.to_str().unwrap(), 100, true, Basis::Allocated),
@@ -256,4 +257,24 @@ fn dates_and_signed_sizes_do_not_round_small_changes_to_zero() {
     assert_eq!(signed_bytes(-1), "-1 B");
     assert!(signed_bytes(4096).starts_with('+'));
     assert!(signed_bytes(-4096).starts_with('-'));
+}
+
+#[test]
+fn explorer_history_folds_one_slice_at_a_time() {
+    let root = scratch("slices");
+    fs::create_dir_all(root.join("one")).unwrap();
+    fs::create_dir_all(root.join("two")).unwrap();
+    fs::write(root.join("one/a.txt"), b"abcd").unwrap();
+    fs::write(root.join("two/b.txt"), b"abcd").unwrap();
+    let report =
+        sweeploom_storage::scan_inventory(&root, sweeploom_storage::InventoryLimits::gui())
+            .unwrap();
+    let mut history = ScanHistory::load(root.join("history.json"));
+    history.queue_explorer(prepare_explorer(&report, 5));
+    assert!(history.drain_explorer(1));
+    assert!(history.has_pending());
+    assert!(!history.drain_explorer(10_000));
+    assert!(history.get(Source::Explorer, &report.root).is_some());
+    assert_eq!(history.scans()[0].at, 5);
+    fs::remove_dir_all(root).unwrap();
 }

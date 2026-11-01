@@ -30,7 +30,7 @@ pub fn ui_review(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             .filter(|row| row.selected)
             .map(|row| row.candidate.path.clone())
             .collect::<Vec<_>>();
-        crate::disk_actions::toolbar(app, ui, &paths);
+        crate::disk_actions::toolbar(app, ui, &paths, true);
         ui.add(egui::Separator::default().vertical().spacing(theme::MD));
         if widgets::input_group(
             ui,

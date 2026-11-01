@@ -14,7 +14,7 @@ import {
   HARD_LINES,
   MCP_TOOLS,
 } from "@/lib/content";
-import { INSTALL, MCP_JSON, SITE } from "@/lib/site";
+import { INSTALL, MCP_JSON, SITE, STORE_PRICE } from "@/lib/site";
 import { getAllPosts, formatDate } from "@/lib/blog";
 
 export const metadata: Metadata = {
@@ -130,8 +130,8 @@ const FAQ = [
     a: (
       <p>
         The full edition costs nothing: it is open source under the Mozilla Public License 2.0 (see{" "}
-        <Link href="/license/">License</Link>). A sandboxed Mac App Store edition is coming soon for USD 1.99; it is in
-        TestFlight testing and not on sale yet.
+        <Link href="/license/">License</Link>). A sandboxed Mac App Store edition is coming soon for {STORE_PRICE}, paid
+        once; it is in TestFlight testing and not on sale yet.
       </p>
     ),
   },
@@ -175,6 +175,7 @@ export default function HomePage() {
     softwareVersion: SITE.version,
     license: "https://www.mozilla.org/en-US/MPL/2.0/",
     image: `${SITE.url}/mark-512.png`,
+    // Free edition. The App Store price is STORE_PRICE in the FAQ, not this offer.
     offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
     author: { "@type": "Person", name: SITE.author },
     publisher: { "@type": "Organization", name: SITE.company, url: SITE.companyUrl },
@@ -433,7 +434,7 @@ export default function HomePage() {
                       title="run the desktop app"
                     />
                     <p className="text-[0.97rem] leading-relaxed text-muted">
-                      A native Rust app (egui) for Windows, macOS and Linux with nine tabs, light and dark themes, a quiet
+                      A native Rust app (egui) for Windows, macOS and Linux with nine tabs, light, dark and Cyberpunk themes, a quiet
                       tray icon on Windows and macOS, and scans that keep running while you look elsewhere. On macOS, build
                       the <Link href="/download/#macos" className="link">signed app bundle</Link> so folder permissions
                       survive updates.

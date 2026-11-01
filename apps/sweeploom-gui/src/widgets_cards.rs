@@ -176,22 +176,28 @@ pub fn pressure_grid(ui: &mut egui::Ui, items: &[PressureItem]) -> Option<usize>
 
 fn pressure_card(ui: &mut egui::Ui, item: &PressureItem, size: egui::Vec2) -> egui::Response {
     let id = ui.id().with(&item.title);
-    let cpu_tone = if item.cpu >= 80.0 {
+    let cores = super::logical_cores(ui.ctx());
+    let cpu_tone = if crate::format::cpu_is_hot(item.cpu, cores) {
         Tone::Warn
     } else {
         Tone::Muted
     };
+    let mut cpu_label = crate::format::cpu_percent_label(item.cpu, cores);
+    if cpu_label.ends_with('%') {
+        cpu_label.push_str(" CPU");
+    }
     let clicked = pointer(card_box(ui, size, true, |ui| {
         // Metrics claim their width first; the title truncates into what is left.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add(
                 egui::Label::new(
-                    RichText::new(format!("{:.0}% CPU", item.cpu))
+                    RichText::new(cpu_label)
                         .size(12.5)
                         .color(theme::tone(ui, cpu_tone)),
                 )
                 .selectable(false),
-            );
+            )
+            .on_hover_text(crate::format::cpu_hover(item.cpu, cores));
             ui.add_space(theme::SM);
             ui.add(
                 egui::Label::new(RichText::new(&item.rss).size(14.5).strong()).selectable(false),

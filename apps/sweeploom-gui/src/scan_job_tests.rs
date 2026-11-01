@@ -18,7 +18,8 @@ fn explorer_walk_finishes_without_waiting_for_review_or_ai_stores() {
     let mut tree_seen = false;
     loop {
         match rx.recv_timeout(Duration::from_secs(10)).unwrap() {
-            ScanMsg::Progress(_) => {}
+            ScanMsg::Progress(tick) => assert!(tick.root.is_none()),
+            ScanMsg::History(_) => {}
             ScanMsg::Tree(report) => {
                 assert_eq!(report.tree.files, 1);
                 tree_seen = true;

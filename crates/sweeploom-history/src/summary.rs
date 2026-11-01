@@ -1,6 +1,6 @@
 //! CPU windows from SweepLoom's own rings. Never back-filled.
 
-use crate::Sample;
+use crate::{Ring, Sample};
 
 /// Observed CPU for one process. Missing windows stay `None`, not zero.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -38,6 +38,38 @@ pub fn summarize_rss(fast: &[Sample]) -> RssSummary {
         peak: fast.iter().map(|item| item.rss_bytes).max().unwrap_or(0),
         first: fast.first().map(|item| item.rss_bytes).unwrap_or(0),
         fast_samples: fast.len(),
+    }
+}
+
+/// Sum the last `n` samples across rings, without copying each ring.
+#[must_use]
+pub fn fold_rings(rings: &[&Ring<Sample>], n: usize) -> Vec<Sample> {
+    let len = rings
+        .iter()
+        .map(|ring| ring.len())
+        .max()
+        .unwrap_or(0)
+        .min(n);
+    (0..len)
+        .map(|offset| fold_one(rings, len - 1 - offset))
+        .collect()
+}
+
+fn fold_one(rings: &[&Ring<Sample>], back: usize) -> Sample {
+    let mut rss = 0_u64;
+    let mut cpu = 0.0_f32;
+    let mut at = 0_u64;
+    for ring in rings {
+        if let Some(sample) = ring.recent(back) {
+            rss = rss.saturating_add(sample.rss_bytes);
+            cpu += sample.cpu_percent;
+            at = at.max(sample.at_unix_ms);
+        }
+    }
+    Sample {
+        at_unix_ms: at,
+        cpu_percent: cpu,
+        rss_bytes: rss,
     }
 }
 
@@ -151,5 +183,26 @@ mod tests {
         let folded = fold_recent(&[left, right], 40);
         assert_eq!(folded.last().map(|item| item.rss_bytes), Some(250));
         assert_eq!(folded.last().map(|item| item.cpu_percent), Some(5.0));
+    }
+
+    #[test]
+    fn fold_rings_matches_copied_rings() {
+        let mut left = Ring::new(4);
+        let mut right = Ring::new(4);
+        for (at, cpu, rss) in [(1_u64, 1.0, 100), (2, 2.0, 200), (3, 4.0, 10), (4, 8.0, 10)] {
+            left.push(Sample {
+                at_unix_ms: at,
+                cpu_percent: cpu,
+                rss_bytes: rss,
+            });
+        }
+        right.push(Sample {
+            at_unix_ms: 4,
+            cpu_percent: 3.0,
+            rss_bytes: 50,
+        });
+        let direct = fold_rings(&[&left, &right], 40);
+        let copied = fold_recent(&[left.chrono(), right.chrono()], 40);
+        assert_eq!(direct, copied);
     }
 }

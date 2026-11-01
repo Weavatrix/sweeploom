@@ -25,6 +25,7 @@ pub(super) fn fill_group(
         samples,
         count,
         expanded,
+        icon,
     } = line
     else {
         return;
@@ -34,7 +35,7 @@ pub(super) fn fill_group(
         if disclose(ui, *expanded, theme::muted(ui)) {
             *toggle = Some(key.clone());
         }
-        crate::brand::show_group(ui, title, *kind, 16.0);
+        crate::brand::show_marked(ui, title, *kind, icon.as_deref(), 16.0);
         ui.add(
             egui::Label::new(RichText::new(title.as_str()).strong())
                 .truncate()
@@ -60,7 +61,7 @@ pub(super) fn fill_group(
         cpu_cell(ui, *cpu);
     });
     row.col(|ui| {
-        avg_cell(ui, avg_5m);
+        avg_cell(ui, *avg_5m);
     });
     row.col(|ui| {
         trend_cell(ui, spark);
@@ -78,7 +79,9 @@ pub(super) fn fill_item(
 ) {
     row.col(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        ui.add_space(44.0);
+        ui.add_space(28.0);
+        let icon = item.exe.as_deref().and_then(crate::icon_path::source);
+        crate::brand::show_marked(ui, &item.name, None, icon.as_deref(), 16.0);
         ui.add(egui::Label::new(&item.name).truncate().selectable(false));
         ui.label(
             RichText::new(format!("pid {}", item.pid))
@@ -96,7 +99,7 @@ pub(super) fn fill_item(
         cpu_cell(ui, item.cpu);
     });
     row.col(|ui| {
-        avg_cell(ui, &item.avg_5m);
+        avg_cell(ui, item.avg_5m);
     });
     row.col(|ui| {
         trend_cell(ui, &item.spark);
@@ -111,21 +114,27 @@ pub(super) fn fill_item(
 }
 
 fn cpu_cell(ui: &mut egui::Ui, cpu: f32) {
-    let tone = if cpu >= 80.0 {
+    let cores = crate::widgets::logical_cores(ui.ctx());
+    let tone = if crate::format::cpu_is_hot(cpu, cores) {
         theme::Tone::Warn
     } else {
         theme::Tone::Neutral
     };
-    ui.label(RichText::new(format!("{cpu:.1}%")).color(theme::tone(ui, tone)));
+    ui.label(
+        RichText::new(crate::format::cpu_percent_label(cpu, cores)).color(theme::tone(ui, tone)),
+    )
+    .on_hover_text(crate::format::cpu_hover(cpu, cores));
 }
 
-fn avg_cell(ui: &mut egui::Ui, avg: &str) {
-    if avg == "—" {
-        ui.label(RichText::new(avg).color(theme::muted(ui)))
+fn avg_cell(ui: &mut egui::Ui, avg: Option<f32>) {
+    let Some(cpu) = avg else {
+        ui.label(RichText::new("—").color(theme::muted(ui)))
             .on_hover_text("Not enough history for a 5-minute average yet.");
-    } else {
-        ui.label(avg);
-    }
+        return;
+    };
+    let cores = crate::widgets::logical_cores(ui.ctx());
+    ui.label(crate::format::cpu_percent_label(cpu, cores))
+        .on_hover_text(crate::format::cpu_hover(cpu, cores));
 }
 
 fn trend_cell(ui: &mut egui::Ui, spark: &[f32]) {

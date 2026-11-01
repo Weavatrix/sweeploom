@@ -10,6 +10,7 @@ use crate::widgets::{self, StatTile, TileViz, Tone};
 
 use super::session_actions;
 use super::session_label;
+use super::session_lookup::ProcessIndex;
 use super::session_members;
 use super::session_observe;
 
@@ -43,21 +44,32 @@ pub fn draw_details(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 }
 
 fn session_details(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
-    let processes = app
-        .snapshot
-        .as_ref()
-        .map(|item| item.processes.as_slice())
-        .unwrap_or(&[]);
-    let title = session_label::title(session, processes);
-    ui.horizontal(|ui| {
-        crate::brand::show_session(ui, session.kind, &title, 22.0);
-        ui.label(RichText::new(&title).size(20.0).strong());
-        widgets::status_pill(ui, session_label::status(session));
-        widgets::caption(ui, session.kind.label());
-    });
-    ui.add_space(theme::MD);
-    widgets::stat_row(ui, &stat_tiles(app, session), 170.0);
-    info::draw_identity(app, ui, session);
+    {
+        let processes = app
+            .snapshot
+            .as_ref()
+            .map(|item| item.processes.as_slice())
+            .unwrap_or(&[]);
+        let index = ProcessIndex::new(processes);
+        let title = session_label::title(session, &index);
+        ui.horizontal(|ui| {
+            let icon = session
+                .processes
+                .first()
+                .and_then(|key| index.get(*key))
+                .and_then(|process| crate::icon_path::for_process(process, index.all()));
+            crate::brand::show_marked(ui, &title, Some(session.kind), icon.as_deref(), 22.0);
+            ui.label(RichText::new(&title).size(20.0).strong());
+            widgets::status_pill(ui, session_label::status(session));
+            widgets::caption(ui, session.kind.label());
+        });
+        ui.add_space(theme::MD);
+        let (memory_hold, memory_tip) = super::session_memory::note(session, &index);
+        widgets::stat_row(ui, &stat_tiles(app, session, &index, &memory_hold), 170.0);
+        ui.add_space(theme::XS);
+        widgets::caption(ui, &memory_tip);
+        info::draw_identity(app, ui, session, &index);
+    }
     ui.add_space(theme::LG);
     widgets::section_heading(ui, "Activity");
     session_observe::draw(app, ui, session);
@@ -74,28 +86,23 @@ fn session_details(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSess
     session_actions::draw(app, ui, session);
 }
 
-fn stat_tiles(app: &SweepLoomApp, session: &LiveSession) -> Vec<StatTile> {
-    let processes = app
-        .snapshot
-        .as_ref()
-        .map(|item| item.processes.as_slice())
-        .unwrap_or(&[]);
-    let root = session_label::root(session, processes);
-    let node_count = session
-        .processes
-        .iter()
-        .filter(|key| {
-            processes
-                .iter()
-                .any(|p| p.key == **key && sweeploom_session::is_node(p))
-        })
-        .count();
+fn stat_tiles(
+    app: &SweepLoomApp,
+    session: &LiveSession,
+    index: &ProcessIndex<'_>,
+    hold: &str,
+) -> Vec<StatTile> {
+    let root = session_label::root(session, index);
+    let node_count = session_label::node_count(session, index);
     let (used, cores) = app
         .snapshot
         .as_ref()
         .map_or((0, 1), |s| (s.memory.used_bytes, s.cpu.cores.len().max(1)));
     let ram_share = session.rss_bytes as f32 / used.max(1) as f32;
-    let machine = session.cpu_percent / (cores as f32 * 100.0);
+    let machine = crate::format::cpu_load(session.cpu_percent, cores)
+        .machine_percent
+        .unwrap_or(0.0)
+        / 100.0;
     let tile = |label: &str, value: String, sub: String, tone, viz| StatTile {
         icon: None,
         label: label.into(),
@@ -108,15 +115,15 @@ fn stat_tiles(app: &SweepLoomApp, session: &LiveSession) -> Vec<StatTile> {
         tile(
             "Memory",
             format_bytes(session.rss_bytes),
-            format!("{:.0}% of RAM in use", ram_share * 100.0),
+            hold.to_owned(),
             Tone::Neutral,
             TileViz::Meter(ram_share),
         ),
         tile(
             "CPU",
-            format!("{:.1}%", session.cpu_percent),
-            format!("≈ {:.1} of {cores} cores", session.cpu_percent / 100.0),
-            if session.cpu_percent >= 80.0 {
+            crate::format::cpu_percent_label(session.cpu_percent, cores),
+            crate::format::cpu_cores_label(session.cpu_percent, cores),
+            if crate::format::cpu_is_hot(session.cpu_percent, cores) {
                 Tone::Warn
             } else {
                 Tone::Neutral

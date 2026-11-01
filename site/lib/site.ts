@@ -16,6 +16,9 @@ export const SITE = {
   mcpName: "io.github.Weavatrix/sweeploom",
 } as const;
 
+/** Planned one-time price of the Mac App Store edition. The full edition stays free. */
+export const STORE_PRICE = "USD 2.99";
+
 export const docsUrl = (file: string) => `${SITE.repo}/blob/main/docs/${file}`;
 export const repoFile = (file: string) => `${SITE.repo}/blob/main/${file}`;
 

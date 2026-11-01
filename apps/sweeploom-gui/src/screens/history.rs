@@ -1,7 +1,6 @@
 //! Observed process history. Never invented from before SweepLoom started.
 
 use sweeploom_core::SessionId;
-use sweeploom_history::{Sample, summarize_cpu};
 
 use crate::app::SweepLoomApp;
 use crate::nav::Nav;
@@ -10,7 +9,7 @@ use crate::widgets::{page_title, table_scroll_height};
 use eframe::egui;
 use egui_extras::Column;
 
-use super::history_rows::{self, HistRow, Line};
+use super::history_rows::Line;
 
 #[path = "history_cells.rs"]
 mod cells;
@@ -68,24 +67,23 @@ fn hint_for(view: HistoryView) -> &'static str {
 }
 
 fn activity(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let Some(snapshot) = &app.snapshot else {
+    if app.snapshot.is_none() {
         ui.label("No live snapshot yet.");
         return;
-    };
-    let rows = collect_rows(app, snapshot.processes.as_slice());
+    }
+    sync_board(app);
     let mut sort = app.history_sort;
-    let expanded = app.expanded_history.clone();
-    let lines = history_rows::table_lines(
-        &rows,
-        &app.sessions,
-        snapshot.processes.as_slice(),
-        sort,
-        &expanded,
-    );
     let mut go = None;
     let mut raw = false;
     let mut toggle = None;
-    draw_table(ui, &lines, &mut sort, &mut go, &mut raw, &mut toggle);
+    draw_table(
+        ui,
+        &app.history_board.lines,
+        &mut sort,
+        &mut go,
+        &mut raw,
+        &mut toggle,
+    );
     app.history_sort = sort;
     if let Some(key) = toggle
         && !app.expanded_history.remove(&key)
@@ -99,36 +97,19 @@ fn activity(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     }
 }
 
-fn collect_rows(app: &SweepLoomApp, processes: &[sweeploom_core::ProcessSnapshot]) -> Vec<HistRow> {
-    let mut rows = Vec::new();
-    for process in processes {
-        let Some(hist) = app.history.get(process.key) else {
-            continue;
-        };
-        let fast = hist.fast.chrono();
-        let Some(last) = fast.last() else {
-            continue;
-        };
-        let cpu = summarize_cpu(&fast, &hist.slow.chrono(), last.at_unix_ms);
-        rows.push(HistRow {
-            name: process.name.clone(),
-            pid: process.pid,
-            rss: process.rss_bytes,
-            peak: fast.iter().map(|item| item.rss_bytes).max().unwrap_or(0),
-            cpu: cpu.now,
-            avg_5m: avg_short(cpu.avg_5m),
-            samples: fast.len(),
-            spark: spark_values(&fast),
-            session: process.session,
-        });
-    }
-    rows
-}
-
-fn spark_values(fast: &[Sample]) -> Vec<f32> {
-    let take = 40.min(fast.len());
-    let start = fast.len().saturating_sub(take);
-    fast[start..].iter().map(|item| item.cpu_percent).collect()
+fn sync_board(app: &mut SweepLoomApp) {
+    let Some(snapshot) = app.snapshot.as_ref() else {
+        return;
+    };
+    let view = super::history_board::View {
+        captured: snapshot.captured_at,
+        processes: snapshot.processes.as_slice(),
+        history: &app.history,
+        sessions: &app.sessions,
+        sort: app.history_sort,
+        expanded: &app.expanded_history,
+    };
+    app.history_board.ensure(&view);
 }
 
 fn draw_table(
@@ -141,7 +122,7 @@ fn draw_table(
 ) {
     let height = table_scroll_height(ui);
     let count = lines.len();
-    crate::widgets::table(ui, "history-grid")
+    let scrolled = crate::widgets::table(ui, "history-grid")
         .striped(true)
         .resizable(true)
         .sense(egui::Sense::click())
@@ -182,11 +163,5 @@ fn draw_table(
                 }
             });
         });
-}
-
-fn avg_short(value: Option<f32>) -> String {
-    match value {
-        Some(cpu) => format!("{cpu:.1}%"),
-        None => "—".to_owned(),
-    }
+    crate::file_icon::note_motion(ui, scrolled.state.offset, scrolled.state.velocity());
 }

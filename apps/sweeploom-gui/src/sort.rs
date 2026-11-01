@@ -54,6 +54,15 @@ impl Sort {
 
 /// Sortable table header cell. Looks like a column title, not a toolbar button.
 pub fn header_cell(ui: &mut egui::Ui, sort: &mut Sort, col: Col, name: &str) {
+    draw_header(ui, sort, col, name);
+}
+
+/// Header cell with a hover explanation.
+pub fn header_cell_with_tip(ui: &mut egui::Ui, sort: &mut Sort, col: Col, name: &str, tip: &str) {
+    draw_header(ui, sort, col, name).on_hover_text(tip);
+}
+
+fn draw_header(ui: &mut egui::Ui, sort: &mut Sort, col: Col, name: &str) -> egui::Response {
     let active = sort.col == col;
     let mut text = RichText::new(name).strong();
     if active {
@@ -73,7 +82,9 @@ pub fn header_cell(ui: &mut egui::Ui, sort: &mut Sort, col: Col, name: &str) {
             }
         });
     });
-    if widgets::pointer(inner.response.interact(egui::Sense::click())).clicked() {
+    let response = widgets::pointer(inner.response.interact(egui::Sense::click()));
+    if response.clicked() {
         sort.toggle(col);
     }
+    response
 }

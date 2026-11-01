@@ -4,59 +4,117 @@ use eframe::egui::{self, RichText};
 
 use crate::app::SweepLoomApp;
 use crate::autostart;
-use crate::prefs::{SCALE_CHOICES, ThemeMode};
+use crate::prefs::{PowerMode, SCALE_CHOICES, ThemeMode};
 use crate::tray;
-use crate::widgets::{self, page_title, section};
+use crate::widgets::{self, page_title};
+
+#[path = "settings_marks.rs"]
+mod marks;
 
 pub fn ui_settings(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     page_title(ui, "Settings", "Local-only. Telemetry stays off.");
-    ui.scope(|ui| {
-        ui.set_max_width(760.0);
-        crate::folder_access_ui::settings(app, ui);
-        appearance(app, ui);
-        background(app, ui);
-        about(app, ui);
-        super::settings_about::edition(ui);
+    crate::folder_access_ui::settings(app, ui);
+    if ui.available_width() < 920.0 {
+        stack(app, ui);
+        return;
+    }
+    let gap = 16.0;
+    let column = (ui.available_width() - gap) * 0.5;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = gap;
+        ui.vertical(|ui| {
+            ui.set_width(column);
+            appearance(app, ui);
+            power(app, ui);
+        });
+        ui.vertical(|ui| {
+            ui.set_width(column);
+            background(app, ui);
+            about(app, ui);
+            super::settings_about::edition(ui);
+        });
     });
 }
 
-fn row(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.allocate_ui_with_layout(
-            egui::vec2(132.0, 28.0),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                ui.set_width(132.0);
-                ui.label(RichText::new(label).color(crate::theme::muted(ui)));
-            },
-        );
-        add(ui);
+fn stack(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    appearance(app, ui);
+    power(app, ui);
+    background(app, ui);
+    about(app, ui);
+    super::settings_about::edition(ui);
+}
+
+fn pane(
+    ui: &mut egui::Ui,
+    icon: &'static [u8],
+    id: &str,
+    title: &str,
+    hint: &str,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    widgets::card_frame(ui).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 12.0;
+            crate::brand::paint_png(ui, id, icon, 40.0);
+            let rest = (ui.available_width() - 12.0).max(40.0);
+            ui.vertical(|ui| {
+                ui.set_width(rest);
+                ui.label(RichText::new(title).size(16.0).strong());
+                if !hint.is_empty() {
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(hint)
+                                .size(12.5)
+                                .color(crate::theme::muted(ui)),
+                        )
+                        .wrap(),
+                    );
+                }
+            });
+        });
+        ui.add_space(crate::theme::MD);
+        add_contents(ui);
     });
+    ui.add_space(crate::theme::MD);
+}
+
+fn field(ui: &mut egui::Ui, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.label(
+        RichText::new(label)
+            .size(13.0)
+            .color(crate::theme::muted(ui)),
+    );
+    ui.add_space(4.0);
+    add(ui);
+    ui.add_space(crate::theme::SM);
 }
 
 fn appearance(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    section(
+    pane(
         ui,
+        marks::APPEARANCE,
+        "settings-appearance",
         "Appearance",
         "Theme and size apply immediately and are stored in prefs.json.",
         |ui| {
-            row(ui, "Theme", |ui| {
+            field(ui, "Theme", |ui| {
                 let mut mode = app.prefs.theme;
-                if widgets::segmented(
+                if widgets::segmented_wrap(
                     ui,
                     &mut mode,
                     &[
                         (ThemeMode::Auto, "Auto"),
                         (ThemeMode::Dark, "Dark"),
                         (ThemeMode::Light, "Light"),
+                        (ThemeMode::Cyberpunk, "Cyberpunk"),
                     ],
                 ) {
                     app.prefs.theme = mode;
                     app.persist_prefs();
                 }
             });
-            ui.add_space(crate::theme::SM);
-            row(ui, "Interface size", |ui| {
+            field(ui, "Interface size", |ui| {
                 let mut scale = SCALE_CHOICES
                     .iter()
                     .position(|(_, scale)| (app.prefs.ui_scale - *scale).abs() < 0.01)
@@ -66,7 +124,7 @@ fn appearance(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                     .enumerate()
                     .map(|(index, (label, _))| (index, *label))
                     .collect();
-                if widgets::segmented(ui, &mut scale, &options)
+                if widgets::segmented_wrap(ui, &mut scale, &options)
                     && let Some((_, value)) = SCALE_CHOICES.get(scale)
                 {
                     app.prefs.ui_scale = *value;
@@ -77,9 +135,40 @@ fn appearance(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     );
 }
 
-fn background(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    section(
+fn power(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    pane(
         ui,
+        marks::POWER,
+        "settings-power",
+        "Power",
+        "Caps how often SweepLoom samples the machine and walks project folders.",
+        |ui| {
+            field(ui, "Limit", |ui| {
+                let mut mode = app.prefs.power;
+                if widgets::segmented_wrap(
+                    ui,
+                    &mut mode,
+                    &[
+                        (PowerMode::Low, "Low"),
+                        (PowerMode::Balanced, "Balanced"),
+                        (PowerMode::High, "High"),
+                    ],
+                ) {
+                    app.prefs.power = mode;
+                    app.persist_prefs();
+                }
+            });
+            ui.add_space(crate::theme::SM);
+            widgets::caption(ui, app.prefs.power.summary());
+        },
+    );
+}
+
+fn background(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
+    pane(
+        ui,
+        marks::TRAY,
+        "settings-tray",
         "Background",
         "Quiet tray watch: no UI, no network scan, process tables dropped until you open the window.",
         |ui| {
@@ -130,38 +219,40 @@ fn background(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 }
 
 fn about(app: &SweepLoomApp, ui: &mut egui::Ui) {
-    section(ui, "About", "", |ui| {
-        egui::Grid::new("settings-about")
-            .num_columns(2)
-            .spacing([crate::theme::LG, 6.0])
-            .show(ui, |ui| {
-                let line = |ui: &mut egui::Ui, key: &str, value: String| {
-                    ui.label(RichText::new(key).color(crate::theme::muted(ui)));
-                    ui.label(value);
-                    ui.end_row();
-                };
-                line(ui, "Version", env!("CARGO_PKG_VERSION").into());
-                line(ui, "Edition", crate::edition::label().into());
-                line(ui, "Telemetry", "None".into());
-                line(
-                    ui,
-                    "License",
-                    "MPL-2.0 (SweepLoom). Weavatrix crates remain MIT.".into(),
+    pane(ui, marks::ABOUT, "settings-about", "About", "", |ui| {
+        let line = |ui: &mut egui::Ui, key: &str, value: &str| {
+            ui.horizontal(|ui| {
+                ui.set_width(ui.available_width());
+                ui.allocate_ui_with_layout(
+                    egui::vec2(148.0, 22.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.label(RichText::new(key).color(crate::theme::muted(ui)));
+                    },
                 );
-                line(ui, "Home", app.locations.home.display().to_string());
-                line(ui, "Config", app.locations.app_config.display().to_string());
-                if crate::edition::STORE {
-                    return;
-                }
-                if let Some(snapshot) = &app.snapshot {
-                    line(
-                        ui,
-                        "Observed processes",
-                        snapshot.processes.len().to_string(),
-                    );
-                }
-                line(ui, "Hidden launch", "sweeploom-gui --tray".into());
+                ui.add(egui::Label::new(value).truncate())
+                    .on_hover_text(value);
             });
+        };
+        line(ui, "Version", env!("CARGO_PKG_VERSION"));
+        line(ui, "Edition", crate::edition::label());
+        line(ui, "Telemetry", "None");
+        line(
+            ui,
+            "License",
+            "MPL-2.0 (SweepLoom). Weavatrix crates remain MIT.",
+        );
+        let home = app.locations.home.display().to_string();
+        line(ui, "Home", &home);
+        let config = app.locations.app_config.display().to_string();
+        line(ui, "Config", &config);
+        if !crate::edition::STORE {
+            if let Some(snapshot) = &app.snapshot {
+                let count = snapshot.processes.len().to_string();
+                line(ui, "Observed processes", &count);
+            }
+            line(ui, "Hidden launch", "sweeploom-gui --tray");
+        }
         super::settings_about::links(ui);
     });
 }

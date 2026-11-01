@@ -3,7 +3,7 @@ import { CodeBlock } from "@/components/CodeBlock";
 import { icons } from "@/components/Icons";
 import { PageHeader } from "@/components/Section";
 import { pageMeta } from "@/lib/meta";
-import { CODEX_TOML, INSTALL, MCP_JSON, SITE, docsUrl } from "@/lib/site";
+import { CODEX_TOML, INSTALL, MCP_JSON, SITE, STORE_PRICE, docsUrl } from "@/lib/site";
 
 export const metadata = pageMeta({
   title: "Download",
@@ -33,7 +33,7 @@ function C({ children }: { children: React.ReactNode }) {
 /* Full edition vs the sandboxed Mac App Store edition (apps/sweeploom-gui/src/edition.rs). */
 const EDITIONS: [string, string, string][] = [
   ["Status", "Available now, built from source", "Coming soon; in TestFlight testing, not on sale yet"],
-  ["Price", "Free", "USD 1.99, through the Mac App Store"],
+  ["Price", "Free", `${STORE_PRICE}, paid once, through the Mac App Store`],
   ["License", "MPL-2.0", "Apple’s Standard EULA for the App Store copy; the source stays MPL-2.0"],
   ["Platforms", "Windows, macOS, Linux", "macOS 12 or newer"],
   ["What it can read", "Whatever your account can read", "Only folders you grant in the macOS folder picker"],
@@ -149,7 +149,7 @@ export default function DownloadPage() {
             <div id="editions" className="scroll-mt-24 grid gap-4">
               <h3 className="font-display text-lg font-semibold text-text">macOS: Mac App Store edition (coming soon)</h3>
               <p>
-                A sandboxed build of the same desktop app is coming to the Mac App Store for USD 1.99. It is in TestFlight
+                A sandboxed build of the same desktop app is coming to the Mac App Store for {STORE_PRICE}, paid once. It is in TestFlight
                 testing and is not on sale yet. It makes no network connections, starts no other programs and collects no
                 data. The full edition on this page stays free and open source.
               </p>

@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use eframe::egui;
 
@@ -36,11 +36,15 @@ mod live_state;
 pub struct SweepLoomApp {
     pub(crate) nav: Nav,
     pub(crate) history_view: crate::screens::HistoryView,
-    pub(crate) sampler: ProcessSampler,
+    /// `None` while a sample is running on the background thread.
+    pub(crate) sampler: Option<ProcessSampler>,
+    /// In-flight process sample. Applied on a frame that is not scrolling.
+    pub(crate) live_rx: Option<Receiver<live_state::LiveFetch>>,
     pub(crate) last_sample: Instant,
     pub(crate) last_quiet: Instant,
     pub(crate) snapshot: Option<ProcessSnapshotSet>,
     pub(crate) sessions: Vec<LiveSession>,
+    pub(crate) session_board: crate::screens::SessionBoard,
     pub(crate) node_versions: crate::node_versions::NodeVersions,
     pub(crate) selected_session: Option<SessionId>,
     pub(crate) group_raw: bool,
@@ -68,6 +72,7 @@ pub struct SweepLoomApp {
     pub(crate) process_sort: Sort,
     pub(crate) history_sort: Sort,
     pub(crate) history: HistoryStore,
+    pub(crate) history_board: crate::screens::HistoryBoard,
     pub(crate) inventory: Option<InventoryReport>,
     pub(crate) inventory_error: Option<String>,
     pub(crate) scan_history: crate::scan_history::ScanHistory,
@@ -99,6 +104,8 @@ pub struct SweepLoomApp {
     pub(crate) last_busy: HashMap<ProcessKey, SystemTime>,
     pub(crate) volumes: Vec<(PathBuf, u64, u64)>,
     pub(crate) scanning: bool,
+    /// True after the first review walk. Launch stays idle until Cleanup.
+    pub(crate) review_started: bool,
     pub(crate) scan_entries: u64,
     pub(crate) scan_bytes: u64,
     pub(crate) scan_hint: String,
@@ -149,8 +156,8 @@ impl SweepLoomApp {
             start_hidden,
         });
         live::stamp_first(&mut app);
-        app.rebuild_review();
-        // Startup Review refresh must not erase persisted folder measurements.
+        // A launch-time review walks every git tree and pegs the machine on
+        // Sessions and Overview. Cleanup starts that walk the first time it opens.
         app.project_sizes = cached_sizes;
         app
     }
@@ -159,8 +166,9 @@ impl SweepLoomApp {
 impl eframe::App for SweepLoomApp {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.poll_native();
+        let _ = self.poll_disk(false);
         self.project_sizes
-            .poll(&[], &egui::Context::default(), &mut self.scan_history);
+            .poll(&[], 0, &egui::Context::default(), &mut self.scan_history);
         self.scan_history.flush();
     }
 
@@ -173,30 +181,49 @@ impl eframe::App for SweepLoomApp {
         }
         self.handle_tray(ctx);
         if self.stay_background(ctx) {
+            self.poll_live(ctx);
             self.poll_native();
-            self.poll_disk();
+            let _ = self.poll_disk(true);
             return;
         }
-        theme::apply(ctx, self.prefs.theme, self.prefs.ui_scale);
-        if self.scanning || self.ai_listing || self.scan_rx.is_some() || self.apply_rx.is_some() {
-            self.refresh_live();
-            ctx.request_repaint_after(Duration::from_millis(200));
-        } else {
-            self.refresh_live();
-            ctx.request_repaint_after(if self.tray.is_some() {
-                Duration::from_millis(200)
-            } else {
-                Duration::from_secs(1)
-            });
+        apply_theme(ctx, self.prefs.theme, self.prefs.ui_scale);
+        self.refresh_live(ctx);
+        ctx.request_repaint_after(self.frame_interval());
+        if self.nav == Nav::Projects {
+            self.native_cleanup.show_projects();
+            self.nav = Nav::Cleanup;
         }
+        if self.nav == Nav::Cleanup && !self.review_started {
+            self.rebuild_review();
+        }
+        if self.native_cleanup.shows_projects() && self.nav == Nav::Cleanup {
+            crate::screens::refresh_cards(self);
+        }
+        let batch = self.prefs.power.measure_batch();
+        let paths = self.measure_paths();
+        self.project_sizes
+            .poll(&paths, batch, ctx, &mut self.scan_history);
         chrome::draw(ctx, self);
         self.disk_dialog(ctx);
         self.native_dialog(ctx);
         self.poll_native();
         self.poll_trash();
-        self.poll_disk();
+        let _ = self.poll_disk(true);
         self.poll_folder_access();
-        self.project_sizes
-            .poll(&self.project_roots, ctx, &mut self.scan_history);
     }
+}
+
+/// Fonts and the palette are installed once per theme. Replacing the style
+/// every frame rebuilds text layout and makes a scrolling table hitch.
+fn apply_theme(ctx: &egui::Context, mode: crate::prefs::ThemeMode, scale: f32) {
+    let key = (mode, scale.to_bits(), ctx.system_theme());
+    let id = egui::Id::new("sweeploom-theme-key");
+    let same = ctx.data(|data| {
+        data.get_temp::<(crate::prefs::ThemeMode, u32, Option<egui::Theme>)>(id) == Some(key)
+    });
+    if same {
+        return;
+    }
+    ctx.data_mut(|data| data.insert_temp(id, key));
+    theme::apply(ctx, mode, scale);
 }

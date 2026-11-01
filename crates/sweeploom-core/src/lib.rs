@@ -35,7 +35,7 @@ pub use eligibility::auto_eligible;
 pub use evidence::{Confidence, Evidence};
 pub use ids::{CandidateId, PlanId, ProcessKey, ProjectId, SessionId, ToolId};
 pub use live::{
-    LiveSession, NetworkSnapshot, ProcessSafetyClass, ProcessSnapshot, ProjectAttribution,
+    LiveSession, NetPeer, NetworkSnapshot, ProcessSafetyClass, ProcessSnapshot, ProjectAttribution,
     SessionActivity, SessionDiskUsage, SessionKind, SessionNetworkUsage, SessionRecommendation,
     SessionSafety,
 };

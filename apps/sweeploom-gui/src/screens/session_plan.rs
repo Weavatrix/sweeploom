@@ -45,21 +45,24 @@ pub fn controls(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         app.plan_quiet();
     }
     let (count, rss, cpu) = planned_totals(app);
-    if let Some(text) = planned_caption(count, rss, cpu) {
+    let cores = crate::widgets::logical_cores(ui.ctx());
+    if let Some(text) = planned_caption(count, rss, cpu, cores) {
         widgets::pill(ui, &format!("Planned {text}"), crate::theme::Tone::Caution);
     }
 }
 
 /// Confirm / force / planner messages. Hidden when idle.
 pub fn extras(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    let planned: Vec<LiveSession> = app
-        .sessions
-        .iter()
-        .filter(|session| session_planned(session, &app.planned_keys))
-        .cloned()
-        .collect();
-    if !planned.is_empty() {
-        draw_confirm(app, ui, &planned);
+    if !app.planned_keys.is_empty() {
+        let planned: Vec<LiveSession> = app
+            .sessions
+            .iter()
+            .filter(|session| session_planned(session, &app.planned_keys))
+            .cloned()
+            .collect();
+        if !planned.is_empty() {
+            draw_confirm(app, ui, &planned);
+        }
     }
     let _ = super::session_actions::draw_force(app, ui);
     if let Some(message) = &app.action_message
@@ -70,6 +73,9 @@ pub fn extras(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
 }
 
 fn planned_totals(app: &SweepLoomApp) -> (usize, u64, f32) {
+    if app.planned_keys.is_empty() {
+        return (0, 0, 0.0);
+    }
     let planned: Vec<&LiveSession> = app
         .sessions
         .iter()
@@ -84,8 +90,14 @@ fn planned_totals(app: &SweepLoomApp) -> (usize, u64, f32) {
 }
 
 #[must_use]
-fn planned_caption(count: usize, rss: u64, cpu: f32) -> Option<String> {
-    (count > 0).then(|| format!("{count} · {} · {:.0}% CPU", format_bytes(rss), cpu))
+fn planned_caption(count: usize, rss: u64, cpu: f32, logical_cores: usize) -> Option<String> {
+    (count > 0).then(|| {
+        format!(
+            "{count} · {} · {}",
+            format_bytes(rss),
+            crate::format::cpu_percent_label(cpu, logical_cores)
+        )
+    })
 }
 
 fn is_session_message(text: &str) -> bool {
@@ -259,10 +271,10 @@ mod tests {
 
     #[test]
     fn idle_plan_has_no_caption() {
-        assert_eq!(super::planned_caption(0, 0, 0.0), None);
+        assert_eq!(super::planned_caption(0, 0, 0.0, 1), None);
         assert_eq!(
-            super::planned_caption(2, 2 * 1024 * 1024 * 1024, 4.0).as_deref(),
-            Some("2 · 2.1 GB · 4% CPU")
+            super::planned_caption(2, 2 * 1024 * 1024 * 1024, 4.0, 1).as_deref(),
+            Some("2 · 2.1 GB · 4.0%")
         );
     }
 }

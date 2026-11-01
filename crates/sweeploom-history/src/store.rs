@@ -1,6 +1,6 @@
 //! Per-process observed history. Starts at first sample.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sweeploom_core::{ProcessKey, ProcessSnapshot};
@@ -19,9 +19,9 @@ impl HistoryStore {
     /// Record the current snapshot. Unknown keys start a new ring.
     pub fn record(&mut self, processes: &[ProcessSnapshot], now: SystemTime) {
         let at = unix_ms(now);
-        let mut live = Vec::with_capacity(processes.len());
+        let mut live = HashSet::with_capacity(processes.len());
         for process in processes {
-            live.push(process.key);
+            live.insert(process.key);
             let entry = self
                 .by_key
                 .entry(process.key)

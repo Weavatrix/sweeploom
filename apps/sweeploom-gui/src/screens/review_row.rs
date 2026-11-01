@@ -81,7 +81,7 @@ pub(super) fn fill_review_row(
         };
         widgets::pill(ui, &safety, tone);
     });
-    crate::disk_actions::menu(&row.response(), &candidate_path, action);
+    crate::disk_actions::menu(&row.response(), &candidate_path, action, true);
     if let Some(item) = rows.get_mut(index) {
         item.selected = selected;
     }

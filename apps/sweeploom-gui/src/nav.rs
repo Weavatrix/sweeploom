@@ -11,12 +11,14 @@ pub enum Nav {
     History,
     /// Project output and native tool storage.
     Cleanup,
-    /// Project heat.
+    /// Project heat. Opens as a Cleanup tab; hidden from the sidebar.
     Projects,
     /// Folder inspector.
     Explorer,
-    /// Browser companion.
+    /// Browser process trees.
     Browser,
+    /// Live sockets and per-process traffic.
+    Network,
     /// AI storage.
     Ai,
     /// Local settings.
@@ -30,6 +32,8 @@ pub enum Dest {
     Screen(Nav),
     /// Cleanup → Project output (the former Review screen).
     ProjectOutput,
+    /// Cleanup → Projects.
+    Projects,
     /// History → Disk scans (the former Scan history screen).
     DiskScans,
 }
@@ -40,8 +44,8 @@ impl Nav {
         Self::Overview,
         Self::Sessions,
         Self::History,
+        Self::Network,
         Self::Cleanup,
-        Self::Projects,
         Self::Explorer,
         Self::Browser,
         Self::Ai,
@@ -59,6 +63,7 @@ impl Nav {
             Self::Projects => "Projects",
             Self::Explorer => "Explorer",
             Self::Browser => "Browser",
+            Self::Network => "Network",
             Self::Ai => "AI",
             Self::Settings => "Settings",
         }
@@ -68,7 +73,7 @@ impl Nav {
     #[must_use]
     pub const fn section(self) -> &'static str {
         match self {
-            Self::Overview | Self::Sessions | Self::History => "LIVE",
+            Self::Overview | Self::Sessions | Self::History | Self::Network => "LIVE",
             Self::Cleanup | Self::Projects | Self::Explorer => "DISK",
             Self::Browser | Self::Ai => "WORKSPACE",
             Self::Settings => "APP",
@@ -86,6 +91,7 @@ impl Nav {
             Self::Projects => crate::icons::Glyph::Projects,
             Self::Explorer => crate::icons::Glyph::Explorer,
             Self::Browser => crate::icons::Glyph::Browser,
+            Self::Network => crate::icons::Glyph::Network,
             Self::Ai => crate::icons::Glyph::Ai,
             Self::Settings => crate::icons::Glyph::Settings,
         }
@@ -94,13 +100,22 @@ impl Nav {
     /// Sidebar entries. The App Store edition has no browser companion.
     #[must_use]
     pub const fn visible(self) -> bool {
-        !(crate::edition::STORE && matches!(self, Self::Browser))
+        !matches!(self, Self::Projects) && !(crate::edition::STORE && matches!(self, Self::Browser))
     }
 
     /// Screens that manage their own scrolling (tables pinned to the window).
     #[must_use]
     pub const fn owns_scroll(self) -> bool {
         !matches!(self, Self::Overview | Self::Browser | Self::Settings)
+    }
+
+    /// Screens that paint the live process table. Other screens keep the last sample.
+    #[must_use]
+    pub const fn needs_live_sample(self) -> bool {
+        matches!(
+            self,
+            Self::Overview | Self::Sessions | Self::History | Self::Browser | Self::Network
+        )
     }
 }
 
@@ -110,7 +125,7 @@ impl Dest {
     pub const fn nav(self) -> Nav {
         match self {
             Self::Screen(nav) => nav,
-            Self::ProjectOutput => Nav::Cleanup,
+            Self::ProjectOutput | Self::Projects => Nav::Cleanup,
             Self::DiskScans => Nav::History,
         }
     }
@@ -124,10 +139,23 @@ mod tests {
     fn merged_screens_route_to_their_parent() {
         assert_eq!(Nav::ALL.len(), 9);
         assert_eq!(Dest::ProjectOutput.nav(), Nav::Cleanup);
+        assert_eq!(Dest::Projects.nav(), Nav::Cleanup);
         assert_eq!(Dest::DiskScans.nav(), Nav::History);
+        assert!(!Nav::Projects.visible());
+        assert!(Nav::Network.visible());
         assert_eq!(Dest::Screen(Nav::Ai).nav(), Nav::Ai);
         let sections: Vec<_> = Nav::ALL.iter().map(|nav| nav.section()).collect();
         assert_eq!(sections.first(), Some(&"LIVE"));
         assert_eq!(sections.last(), Some(&"APP"));
+        assert!(Nav::Overview.needs_live_sample());
+        assert!(Nav::Sessions.needs_live_sample());
+        assert!(Nav::History.needs_live_sample());
+        assert!(Nav::Network.needs_live_sample());
+        assert!(Nav::Browser.needs_live_sample());
+        assert!(!Nav::Cleanup.needs_live_sample());
+        assert!(!Nav::Projects.needs_live_sample());
+        assert!(!Nav::Explorer.needs_live_sample());
+        assert!(!Nav::Ai.needs_live_sample());
+        assert!(!Nav::Settings.needs_live_sample());
     }
 }

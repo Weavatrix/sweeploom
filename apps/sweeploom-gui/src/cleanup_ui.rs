@@ -16,17 +16,20 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     );
     #[cfg(debug_assertions)]
     if let Some(pane) = crate::chrome::shots::pane(ui.ctx()) {
-        app.native_cleanup.project = pane == 0;
-        app.native_cleanup.pane = Pane::ALL[pane.saturating_sub(1) % Pane::ALL.len()];
+        app.native_cleanup.apply_shot(pane);
     }
     app.poll_native();
     crate::disk_history::history_link(app, ui);
     ui.add_space(theme::SM);
-    let mut tab = (!app.native_cleanup.project).then_some(app.native_cleanup.pane);
+    let mut tab = current_tab(app);
     if widgets::tabs(ui, &mut tab, &tabs(app)) {
-        app.native_cleanup.project = tab.is_none();
-        if let Some(pane) = tab {
-            app.native_cleanup.pane = pane;
+        match tab {
+            Tab::Output => app.native_cleanup.show_project(),
+            Tab::Projects => app.native_cleanup.show_projects(),
+            Tab::Source(pane) => {
+                app.native_cleanup.focus = Focus::Source;
+                app.native_cleanup.pane = pane;
+            }
         }
     }
     if crate::edition::STORE {
@@ -36,7 +39,11 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         );
         ui.add_space(theme::SM);
     }
-    if app.native_cleanup.project {
+    if app.native_cleanup.shows_projects() {
+        crate::screens::ui_projects(app, ui);
+        return;
+    }
+    if app.native_cleanup.focus == Focus::Output {
         crate::folder_access_ui::onboarding(app, ui);
         crate::screens::ui_review(app, ui);
         return;
@@ -44,8 +51,23 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     native(app, ui);
 }
 
-/// Segments: Project output first, then each native source with its listed size.
-fn tabs(app: &SweepLoomApp) -> Vec<(Option<Pane>, String)> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Output,
+    Projects,
+    Source(Pane),
+}
+
+fn current_tab(app: &SweepLoomApp) -> Tab {
+    match app.native_cleanup.focus {
+        Focus::Output => Tab::Output,
+        Focus::Projects => Tab::Projects,
+        Focus::Source => Tab::Source(app.native_cleanup.pane),
+    }
+}
+
+/// Segments: Project output, Projects, then each native source with its listed size.
+fn tabs(app: &SweepLoomApp) -> Vec<(Tab, String)> {
     let project = match crate::screens::review_bytes(app) {
         Some((bytes, complete)) if bytes > 0 => format!(
             "Project output · {}",
@@ -53,11 +75,12 @@ fn tabs(app: &SweepLoomApp) -> Vec<(Option<Pane>, String)> {
         ),
         _ => "Project output".to_owned(),
     };
-    std::iter::once((None, project))
+    std::iter::once((Tab::Output, project))
+        .chain(std::iter::once((Tab::Projects, "Projects".to_owned())))
         .chain(
             Pane::visible()
                 .iter()
-                .map(|&pane| (Some(pane), tab_label(&app.native_cleanup, pane))),
+                .map(|&pane| (Tab::Source(pane), tab_label(&app.native_cleanup, pane))),
         )
         .collect()
 }

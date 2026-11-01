@@ -2,13 +2,15 @@
 
 #![cfg_attr(not(test), warn(missing_docs))]
 
+mod rings;
 mod store;
 mod summary;
 
 use sweeploom_core::ProcessKey;
 
+pub use rings::{peak_rss, spark_tail, summarize_rings};
 pub use store::HistoryStore;
-pub use summary::{CpuSummary, RssSummary, fold_recent, summarize_cpu, summarize_rss};
+pub use summary::{CpuSummary, RssSummary, fold_recent, fold_rings, summarize_cpu, summarize_rss};
 
 /// One sample in a ring.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,6 +67,16 @@ impl<T: Copy> Ring<T> {
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.len == 0
+    }
+
+    /// Sample `back` steps from the newest. `0` is the latest sample.
+    #[must_use]
+    pub(crate) fn recent(&self, back: usize) -> Option<&T> {
+        if back >= self.len || self.cap == 0 {
+            return None;
+        }
+        let index = (self.next + self.cap - 1 - back) % self.cap;
+        self.slots.get(index)
     }
 
     /// Samples oldest-first. Empty when SweepLoom has not observed this key.
@@ -126,5 +138,8 @@ mod tests {
         ring.push(3);
         ring.push(4);
         assert_eq!(ring.len(), 3);
+        assert_eq!(ring.recent(0), Some(&4));
+        assert_eq!(ring.recent(2), Some(&2));
+        assert_eq!(ring.chrono(), vec![2, 3, 4]);
     }
 }

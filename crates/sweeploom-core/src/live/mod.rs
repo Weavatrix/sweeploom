@@ -3,7 +3,9 @@
 mod process;
 mod session;
 
-pub use process::{NetworkSnapshot, ProcessSafetyClass, ProcessSnapshot, ProjectAttribution};
+pub use process::{
+    NetPeer, NetworkSnapshot, ProcessSafetyClass, ProcessSnapshot, ProjectAttribution,
+};
 pub use session::{
     LiveSession, SessionActivity, SessionDiskUsage, SessionKind, SessionNetworkUsage,
     SessionRecommendation, SessionSafety,

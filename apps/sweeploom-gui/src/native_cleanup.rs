@@ -155,9 +155,19 @@ enum ListingMsg {
     Done,
     Failed(String),
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Focus {
+    /// Generated project output.
+    Output,
+    /// Project folders and the generated rows inside them.
+    Projects,
+    /// One native source tab.
+    Source,
+}
+
 pub(crate) struct NativeCleanup {
-    /// Project output (former Review) is the first Cleanup segment.
-    project: bool,
+    /// Which Cleanup tab is showing.
+    focus: Focus,
     pane: Pane,
     panes: BTreeMap<Pane, state::PaneState>,
     file_busy: bool,
@@ -167,7 +177,7 @@ pub(crate) struct NativeCleanup {
 impl Default for NativeCleanup {
     fn default() -> Self {
         Self {
-            project: true,
+            focus: Focus::Output,
             pane: Pane::visible()[0],
             panes: Pane::ALL
                 .into_iter()
@@ -187,7 +197,31 @@ pub(crate) fn ui(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
 impl NativeCleanup {
     /// Land on the Project output segment.
     pub(crate) fn show_project(&mut self) {
-        self.project = true;
+        self.focus = Focus::Output;
+    }
+
+    /// Land on the Projects tab.
+    pub(crate) fn show_projects(&mut self) {
+        self.focus = Focus::Projects;
+    }
+
+    /// True while the Projects tab is the one on screen.
+    pub(crate) fn shows_projects(&self) -> bool {
+        self.focus == Focus::Projects
+    }
+
+    /// Shot tour pane: 0 is project output, 7 is Projects, 1… are native sources.
+    pub(crate) fn apply_shot(&mut self, pane: usize) {
+        if pane == 7 {
+            self.show_projects();
+            return;
+        }
+        if pane == 0 {
+            self.show_project();
+            return;
+        }
+        self.focus = Focus::Source;
+        self.pane = Pane::ALL[pane.saturating_sub(1) % Pane::ALL.len()];
     }
 
     /// Folder grants changed: file-backed sources list again when shown.

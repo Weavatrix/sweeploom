@@ -1,290 +1,203 @@
-//! Companion tab table: save to Later, discard, focus current.
+//! One row per browser process already in the task-manager sample.
 
-use sweeploom_browser::{
-    TabAction, TabCommand, TabSnapshot, add_later, load_later, load_snapshot, save_apply,
-    save_later, snapshot_path,
-};
+use sweeploom_browser::process_caption;
+use sweeploom_core::{ProcessKey, ProcessSnapshot, browser_identity};
 
-use crate::app::SweepLoomApp;
+use crate::format::{cpu_percent_label, format_bytes};
 use crate::sort::{Col, Sort, header_cell};
-use crate::widgets::{pointer, table_scroll_height};
-use eframe::egui::RichText;
-use egui_extras::Column;
+use crate::widgets::table_scroll_height;
+use eframe::egui::{self, RichText};
+use egui_extras::{Column, TableBuilder};
 
-use super::browser::unix_ms;
+use super::browser_tab_info;
 
-struct TabRow {
-    id: i64,
-    title: String,
-    url: String,
-    heat: String,
-    mark: String,
+struct TaskRow {
+    key: ProcessKey,
+    family: &'static str,
+    role: String,
+    page: String,
+    linked: bool,
+    pid: u32,
+    rss: u64,
+    cpu: f32,
+    remote: String,
 }
 
-pub fn draw(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
-    let now = unix_ms();
-    let path = snapshot_path(&app.locations.app_data);
-    let stored = match load_snapshot(&app.locations.app_data) {
-        Ok(Some(stored)) => stored,
-        Ok(None) => {
-            app.browser.confirm_discard = false;
-            super::browser_tabs_setup::draw_missing(app, ui, &path);
-            return;
-        }
-        Err(error) => {
-            app.browser.confirm_discard = false;
-            super::browser_tabs_setup::draw_error(app, ui, &path, &error);
-            return;
-        }
-    };
-    if !stored.is_fresh(now) {
-        let mins = now.saturating_sub(stored.written_unix_ms) / 60_000;
-        ui.label(
-            RichText::new(format!(
-                "Companion last pinged {mins} min ago. Reload SweepLoom Companion if this stays stale."
-            ))
-            .color(crate::theme::muted(ui)),
-        );
-    }
-    let discard = stored.tabs.discard_count(now);
+pub fn draw(app: &mut crate::app::SweepLoomApp, ui: &mut egui::Ui) {
     ui.label(
-        RichText::new(format!(
-            "{} tabs · {} Discard suggestion(s). Close is never sent.",
-            stored.tabs.tabs.len(),
-            discard
-        ))
-        .strong(),
+        RichText::new(
+            "Select a row for the page address, sockets, and close. The address is shown only when that process command line has one.",
+        )
+        .color(crate::theme::muted(ui)),
     );
-    if stored.tabs.tabs.is_empty() {
-        ui.label("Companion is connected but sent 0 tabs. Keep the extension enabled.");
+    let Some(rows) = app
+        .snapshot
+        .as_ref()
+        .map(|snapshot| collect(&snapshot.processes))
+    else {
+        ui.spinner();
+        ui.label("Waiting for the first process sample…");
+        return;
+    };
+    if rows.is_empty() {
+        ui.label("No browser processes in the latest sample.");
+        return;
     }
-    if let Some(message) = &app.action_message {
-        ui.label(message.clone());
-    }
-    draw_actions(
-        app,
-        ui,
-        &stored.tabs.tabs,
-        stored.tabs.active_tab_id,
-        now,
-        discard,
-        (&stored.instance_id, stored.epoch),
-    );
-    let mut rows = collect_rows(&stored.tabs.tabs, stored.tabs.active_tab_id, now);
+    let mut rows = rows;
     let mut sort = app.browser.tab_sort;
     sort_rows(&mut rows, sort);
-    draw_table(app, ui, &rows, &mut sort);
+    let mut picked = app.browser.selected_tab;
+    draw_table(ui, &rows, &mut sort, &mut picked);
+    if picked != app.browser.selected_tab {
+        app.browser.confirm_tab = false;
+    }
     app.browser.tab_sort = sort;
+    app.browser.selected_tab = picked;
+    browser_tab_info::draw(app, ui);
 }
 
-fn collect_rows(tabs: &[TabSnapshot], active: Option<i64>, now: u64) -> Vec<TabRow> {
-    tabs.iter()
-        .map(|tab| {
-            let heat = tab.heat(now, active);
-            let action = tab.suggested_action(now, active);
-            TabRow {
-                id: tab.tab_id,
-                title: if tab.title.is_empty() {
-                    tab.url.clone()
+fn collect(processes: &[ProcessSnapshot]) -> Vec<TaskRow> {
+    processes
+        .iter()
+        .filter_map(|process| {
+            let identity = browser_identity(process)?;
+            let page = browser_tab_info::page_url(&process.command);
+            Some(TaskRow {
+                key: process.key,
+                family: identity.family,
+                role: process_caption(&process.command),
+                linked: page.is_some(),
+                page: page.unwrap_or_else(|| "In the browser".to_owned()),
+                pid: process.pid,
+                rss: process.rss_bytes,
+                cpu: process.cpu_percent,
+                remote: if process.network.connections_available {
+                    remotes(&process.network.remotes)
                 } else {
-                    tab.title.clone()
+                    "…".to_owned()
                 },
-                url: tab.url.clone(),
-                heat: heat.label().to_owned(),
-                mark: if action == TabAction::Discard {
-                    "discard".into()
-                } else {
-                    "keep".into()
-                },
-            }
+            })
         })
         .collect()
 }
 
-fn sort_rows(rows: &mut [TabRow], sort: Sort) {
-    rows.sort_by(|left, right| match sort.col {
-        Col::Name => left.title.cmp(&right.title),
-        Col::Status => left.heat.cmp(&right.heat),
-        _ => left.url.cmp(&right.url),
-    });
-    if sort.desc {
-        rows.reverse();
-    }
+fn remotes(values: &[String]) -> String {
+    join_limited(values.iter().cloned())
 }
 
-fn draw_actions(
-    app: &mut SweepLoomApp,
-    ui: &mut eframe::egui::Ui,
-    tabs: &[TabSnapshot],
-    active: Option<i64>,
-    now: u64,
-    discard: usize,
-    route: (&str, u64),
+fn join_limited(mut values: impl Iterator<Item = String>) -> String {
+    let mut shown = Vec::new();
+    for value in values.by_ref().take(3) {
+        shown.push(value);
+    }
+    let extra = values.count();
+    if shown.is_empty() {
+        return "—".to_owned();
+    }
+    if extra > 0 {
+        shown.push(format!("+{extra}"));
+    }
+    shown.join(", ")
+}
+
+fn sort_rows(rows: &mut [TaskRow], sort: Sort) {
+    rows.sort_by(|left, right| {
+        let order = match sort.col {
+            Col::Name => left.role.cmp(&right.role),
+            Col::Cpu => left.cpu.total_cmp(&right.cpu),
+            Col::Status => left.family.cmp(right.family),
+            _ => left.rss.cmp(&right.rss),
+        };
+        if sort.desc { order.reverse() } else { order }
+    });
+}
+
+fn draw_table(
+    ui: &mut egui::Ui,
+    rows: &[TaskRow],
+    sort: &mut Sort,
+    picked: &mut Option<ProcessKey>,
 ) {
-    let (instance_id, epoch) = route;
-    ui.horizontal_wrapped(|ui| {
-        if pointer(ui.button("Go to current tab")).clicked() {
-            focus_current(app, active, instance_id, epoch);
-        }
-        if pointer(ui.button("Save selected to Later")).clicked() {
-            save_selected(app, tabs, now);
-        }
-        if discard > 0
-            && !app.browser.confirm_discard
-            && pointer(ui.button("Discard suggestions…")).clicked()
-        {
-            app.browser.confirm_discard = true;
-        }
-    });
-    if app.browser.confirm_discard {
-        ui.label("Queue Discard only. Tabs stay in the strip. Bookmark+Close stays off.");
-        ui.horizontal(|ui| {
-            if pointer(ui.button("Cancel")).clicked() {
-                app.browser.confirm_discard = false;
-            }
-            if pointer(ui.button("Queue Discard")).clicked() {
-                queue_discard(app, tabs, active, now, instance_id, epoch);
-            }
-        });
-    }
-}
-
-fn draw_table(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui, rows: &[TabRow], sort: &mut Sort) {
-    let height = table_scroll_height(ui);
-    let count = rows.len();
-    let mut selected = std::mem::take(&mut app.browser.tab_ids);
-    crate::widgets::table(ui, "browser-tabs-grid")
-        .striped(true)
-        .resizable(true)
-        .min_scrolled_height(height)
+    let reserve = if picked.is_some() { 280.0 } else { 28.0 };
+    let height = (table_scroll_height(ui) - reserve).max(140.0);
+    TableBuilder::new(ui)
+        .id_salt("browser-tasks")
         .max_scroll_height(height)
-        .cell_layout(eframe::egui::Layout::left_to_right(
-            eframe::egui::Align::Center,
-        ))
-        .column(Column::exact(36.0).clip(true).resizable(false))
-        .column(Column::remainder().at_least(140.0).clip(true))
-        .column(Column::exact(72.0).clip(true))
+        .column(Column::exact(96.0).clip(true))
+        .column(Column::exact(148.0).clip(true))
+        .column(Column::remainder().at_least(160.0).clip(true))
+        .column(Column::exact(68.0).clip(true))
         .column(Column::exact(80.0).clip(true))
+        .column(Column::exact(64.0).clip(true))
         .column(Column::remainder().at_least(120.0).clip(true))
-        .header(32.0, |mut header| {
+        .header(30.0, |mut header| {
+            header.col(|ui| header_cell(ui, sort, Col::Status, "Browser"));
+            header.col(|ui| header_cell(ui, sort, Col::Name, "Role"));
             header.col(|ui| {
-                ui.strong("");
-            });
-            header.col(|ui| header_cell(ui, sort, Col::Name, "Title"));
-            header.col(|ui| header_cell(ui, sort, Col::Status, "Heat"));
-            header.col(|ui| {
-                ui.strong("Policy");
+                ui.strong("Page");
             });
             header.col(|ui| {
-                ui.strong("URL");
+                ui.strong("PID");
+            });
+            header.col(|ui| header_cell(ui, sort, Col::Size, "Memory"));
+            header.col(|ui| header_cell(ui, sort, Col::Cpu, "CPU"));
+            header.col(|ui| {
+                ui.strong("Remote");
             });
         })
         .body(|body| {
-            body.rows(crate::widgets::TABLE_ROW, count, |mut row| {
+            body.rows(crate::widgets::TABLE_ROW, rows.len(), |mut row| {
                 let Some(item) = rows.get(row.index()) else {
                     return;
                 };
-                fill_row(&mut row, item, &mut selected);
+                fill_row(&mut row, item, picked);
             });
         });
-    app.browser.tab_ids = selected;
 }
 
 fn fill_row(
     row: &mut egui_extras::TableRow<'_, '_>,
-    item: &TabRow,
-    selected: &mut std::collections::HashSet<i64>,
+    item: &TaskRow,
+    picked: &mut Option<ProcessKey>,
 ) {
-    let mut on = selected.contains(&item.id);
+    row.set_selected(*picked == Some(item.key));
     row.col(|ui| {
-        if crate::widgets::check(ui, &mut on).changed() {
-            if on {
-                selected.insert(item.id);
-            } else {
-                selected.remove(&item.id);
-            }
-        }
+        ui.label(item.family);
     });
     row.col(|ui| {
-        ui.label(&item.title);
+        ui.add(egui::Label::new(&item.role).truncate());
     });
     row.col(|ui| {
-        ui.label(&item.heat);
+        let color = if item.linked {
+            link_color(ui)
+        } else {
+            crate::theme::muted(ui)
+        };
+        ui.add(egui::Label::new(RichText::new(&item.page).color(color)).truncate());
     });
     row.col(|ui| {
-        ui.label(&item.mark);
+        ui.label(RichText::new(item.pid.to_string()).color(crate::theme::muted(ui)));
     });
     row.col(|ui| {
-        ui.monospace(&item.url);
+        ui.label(format_bytes(item.rss));
     });
-}
-
-fn focus_current(app: &mut SweepLoomApp, active: Option<i64>, instance_id: &str, epoch: u64) {
-    let Some(tab_id) = active else {
-        app.action_message = Some("No current tab in the companion snapshot.".into());
-        return;
-    };
-    queue(
-        app,
-        vec![TabCommand::new(
-            tab_id,
-            TabAction::Focus,
-            instance_id,
-            epoch,
-        )],
-    );
-}
-
-fn save_selected(app: &mut SweepLoomApp, tabs: &[TabSnapshot], now: u64) {
-    let ids = &app.browser.tab_ids;
-    let picked: Vec<&TabSnapshot> = tabs
-        .iter()
-        .filter(|tab| ids.contains(&tab.tab_id))
-        .collect();
-    if picked.is_empty() {
-        app.action_message = Some("Check tabs to save. Saving does not close them.".into());
-        return;
+    row.col(|ui| {
+        let cores = crate::widgets::logical_cores(ui.ctx());
+        ui.label(cpu_percent_label(item.cpu, cores))
+            .on_hover_text(crate::format::cpu_hover(item.cpu, cores));
+    });
+    row.col(|ui| {
+        ui.add(egui::Label::new(&item.remote).truncate());
+    });
+    if row.response().clicked() {
+        *picked = Some(item.key);
     }
-    let mut shelf = load_later(&app.locations.app_data).unwrap_or_default();
-    let mut added = 0_usize;
-    for tab in picked {
-        if add_later(&mut shelf, &tab.title, &tab.url, now) {
-            added += 1;
-        }
+}
+
+fn link_color(ui: &egui::Ui) -> egui::Color32 {
+    if ui.visuals().dark_mode {
+        crate::theme::accent_soft()
+    } else {
+        egui::Color32::from_rgb(133, 86, 15)
     }
-    app.action_message = Some(match save_later(&app.locations.app_data, &shelf) {
-        Ok(()) => format!("Saved {added} tab(s) to Later. They stay open."),
-        Err(error) => format!("Could not save Later: {error}"),
-    });
-}
-
-fn queue_discard(
-    app: &mut SweepLoomApp,
-    tabs: &[TabSnapshot],
-    active: Option<i64>,
-    now: u64,
-    instance_id: &str,
-    epoch: u64,
-) {
-    let actions: Vec<TabCommand> = tabs
-        .iter()
-        .filter(|tab| tab.suggested_action(now, active) == TabAction::Discard)
-        .map(|tab| {
-            let mut command = TabCommand::new(tab.tab_id, TabAction::Discard, instance_id, epoch);
-            command.expected_url = tab.url.clone();
-            command
-        })
-        .collect();
-    app.browser.confirm_discard = false;
-    queue(app, actions);
-}
-
-fn queue(app: &mut SweepLoomApp, actions: Vec<TabCommand>) {
-    let n = actions.len();
-    app.action_message = Some(match save_apply(&app.locations.app_data, actions) {
-        Ok(()) => {
-            format!("Queued {n} action(s). The companion applies them on the next tabs ping.")
-        }
-        Err(error) => format!("Could not queue companion action: {error}"),
-    });
 }

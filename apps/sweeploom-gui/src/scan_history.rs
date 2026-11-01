@@ -5,6 +5,7 @@ use std::{
     fs::{self, File},
     io::{self, BufReader, BufWriter, Write},
     path::{Path, PathBuf},
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -115,7 +116,9 @@ impl Default for Archive {
 }
 
 pub(crate) struct ScanHistory {
-    archive: Archive,
+    archive: Arc<Archive>,
+    /// Explorer samples still to fold in. The scan thread built them.
+    pending_explorer: Option<ExplorerFold>,
     lookup: HashMap<(Source, PathBuf), usize>,
     path: PathBuf,
     dirty: bool,
@@ -153,7 +156,8 @@ impl ScanHistory {
         };
         let writable = error.is_none();
         let mut store = Self {
-            archive,
+            archive: Arc::new(archive),
+            pending_explorer: None,
             lookup: HashMap::new(),
             path,
             dirty: false,
@@ -185,6 +189,10 @@ impl ScanHistory {
     pub(crate) fn projects(&self) -> &[PathBuf] {
         &self.archive.projects
     }
+    pub(crate) fn has_pending(&self) -> bool {
+        self.pending_explorer.is_some()
+    }
+
     pub(crate) fn get(&self, source: Source, path: &Path) -> Option<&Series> {
         self.lookup
             .get(&(source, path.to_path_buf()))
@@ -196,6 +204,7 @@ impl ScanHistory {
 mod record;
 #[path = "scan_history_view.rs"]
 mod view;
+pub(crate) use record::{ExplorerFold, prepare_explorer};
 pub(crate) use view::{candidate_value, now_ms, signed_bytes, timestamp, trend, trend_at};
 
 #[cfg(test)]

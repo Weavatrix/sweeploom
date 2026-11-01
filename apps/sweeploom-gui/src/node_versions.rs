@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crossbeam_channel::Receiver;
 use sweeploom_core::ProcessSnapshot;
@@ -15,21 +15,42 @@ pub(crate) struct NodeVersions {
     versions: HashMap<PathBuf, String>,
     attempted: HashSet<PathBuf>,
     worker: Option<Receiver<Versions>>,
+    revision: u64,
+    scanned_at: Option<SystemTime>,
 }
 
 impl NodeVersions {
-    pub(crate) fn poll(&mut self, processes: &[ProcessSnapshot], ctx: &eframe::egui::Context) {
+    /// How many times a queried version was stored.
+    #[must_use]
+    pub(crate) fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    pub(crate) fn poll(
+        &mut self,
+        processes: &[ProcessSnapshot],
+        captured_at: SystemTime,
+        ctx: &eframe::egui::Context,
+    ) {
         if let Some(rx) = &self.worker {
             if let Ok(values) = rx.try_recv() {
+                let mut added = false;
                 for (path, version) in values {
                     if let Some(version) = version {
                         self.versions.insert(path, version);
+                        added = true;
                     }
+                }
+                if added {
+                    self.revision = self.revision.wrapping_add(1);
                 }
                 self.worker = None;
             } else {
                 return;
             }
+        }
+        if self.scanned_at == Some(captured_at) {
+            return;
         }
         let mut paths = Vec::new();
         for process in processes.iter().filter(|p| sweeploom_session::is_node(p)) {
@@ -51,6 +72,7 @@ impl NodeVersions {
             }
         }
         if paths.is_empty() {
+            self.scanned_at = Some(captured_at);
             return;
         }
         let (tx, rx) = crossbeam_channel::bounded(1);

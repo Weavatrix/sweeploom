@@ -14,21 +14,11 @@ use egui_extras::Column;
 mod table;
 
 pub fn ui_projects(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
-    widgets::page_title(
+    widgets::caption(
         ui,
-        "Projects",
-        "Sizes cover entire project folders, including source and generated files. Folder groups total their projects; nested projects count once. Double-click to open Explorer.",
+        "Each project lists generated output you can clean, such as a Cargo target or node_modules. Clean leaves the project folder in place. Nested projects sit under the outer project. Double-click a project to open Explorer.",
     );
-    refresh_cards(app);
-    let mut paths = app.project_cards.iter().collect::<Vec<_>>();
-    // Artifact sizes prioritize measurement only; they never stand in for the folder size.
-    paths.sort_by_key(|card| std::cmp::Reverse(card.artifact_bytes));
-    let paths = paths
-        .into_iter()
-        .map(|card| card.path.clone())
-        .collect::<Vec<_>>();
-    app.project_sizes
-        .poll(&paths, ui.ctx(), &mut app.scan_history);
+    ui.add_space(theme::SM);
     refresh_cards(app);
     widgets::toolbar(ui, |ui| {
         let mut group = app.project_group;
@@ -53,7 +43,7 @@ pub fn ui_projects(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             app.go(crate::nav::Dest::ProjectOutput);
         }
         let paths = app.selected_projects.iter().cloned().collect::<Vec<_>>();
-        disk_actions::toolbar(app, ui, &paths);
+        disk_actions::toolbar(app, ui, &paths, false);
     });
     widgets::action_note(ui, app.action_message.as_deref());
     crate::disk_history::history_link(app, ui);
@@ -124,7 +114,7 @@ fn draw_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 ui.strong("Change");
             });
             header.col(|ui| {
-                ui.strong("Artifacts");
+                ui.strong("Generated output");
             });
         })
         .body(|body| {
@@ -156,6 +146,9 @@ fn draw_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                     }
                     Line::Project(index) => {
                         table::project_row(app, &mut row, group, *index, &mut state);
+                    }
+                    Line::Artifact { project, bit } => {
+                        table::artifact_row(app, &mut row, group, *project, *bit, &mut state);
                     }
                 },
             );

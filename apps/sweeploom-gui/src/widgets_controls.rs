@@ -130,13 +130,35 @@ pub fn segmented<T: PartialEq + Copy>(
     value: &mut T,
     options: &[(T, &str)],
 ) -> bool {
+    segmented_in(ui, value, options, false)
+}
+
+/// Same control, wrapping onto extra lines when the row is narrow.
+pub fn segmented_wrap<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    options: &[(T, &str)],
+) -> bool {
+    segmented_in(ui, value, options, true)
+}
+
+fn segmented_in<T: PartialEq + Copy>(
+    ui: &mut egui::Ui,
+    value: &mut T,
+    options: &[(T, &str)],
+    wrap: bool,
+) -> bool {
     let mut changed = false;
+    let width = ui.available_width();
     egui::Frame::new()
         .fill(theme::inset(ui))
         .corner_radius(theme::RADIUS + 2)
         .inner_margin(Margin::same(2))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            if wrap {
+                ui.set_max_width(width);
+            }
+            let place = |ui: &mut egui::Ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 for (option, label) in options {
                     let selected = *value == *option;
@@ -145,7 +167,12 @@ pub fn segmented<T: PartialEq + Copy>(
                         changed = true;
                     }
                 }
-            });
+            };
+            if wrap {
+                ui.horizontal_wrapped(place);
+            } else {
+                ui.horizontal(place);
+            }
         });
     changed
 }
@@ -166,15 +193,10 @@ fn segment(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let painter = ui.painter();
     if selected {
-        let fill = if ui.visuals().dark_mode {
-            Color32::from_rgb(58, 66, 80)
-        } else {
-            Color32::WHITE
-        };
         painter.rect(
             rect,
             theme::RADIUS,
-            fill,
+            theme::segment_fill(ui),
             theme::card_stroke(ui),
             StrokeKind::Inside,
         );

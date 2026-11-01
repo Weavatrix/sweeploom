@@ -1,13 +1,105 @@
 //! Recording finished measurements and saving the archive off the UI thread.
 
+use std::sync::Arc;
+
 use super::*;
+
+/// Explorer history built on the scan thread. The UI folds it a slice at a time.
+pub(crate) struct ExplorerFold {
+    at: u64,
+    samples: Vec<(PathBuf, DiskUsage, Basis)>,
+    cursor: usize,
+    saved: Option<SavedScan>,
+}
+
+/// Walk `report` here, not on the UI thread.
+pub(crate) fn prepare_explorer(report: &InventoryReport, at: u64) -> ExplorerFold {
+    ExplorerFold {
+        at,
+        samples: explorer_samples(report),
+        cursor: 0,
+        saved: Some(SavedScan {
+            at,
+            report: report.clone(),
+        }),
+    }
+}
+
+fn explorer_samples(report: &InventoryReport) -> Vec<(PathBuf, DiskUsage, Basis)> {
+    let mut values = Vec::new();
+    let complete = !report.capped && report.errors == 0;
+    fn collect(
+        node: &DirectoryNode,
+        report_complete: bool,
+        values: &mut Vec<(PathBuf, DiskUsage, Basis)>,
+    ) {
+        values.push((
+            node.path.clone(),
+            DiskUsage {
+                bytes: node.disk_bytes(),
+                logical_bytes: node.logical_bytes,
+                files: node.files,
+                errors: u64::from(!report_complete || node.incomplete),
+                complete: report_complete && !node.incomplete,
+            },
+            if node.allocated_bytes.is_some() {
+                Basis::Allocated
+            } else {
+                Basis::Logical
+            },
+        ));
+        for child in &node.children {
+            collect(child, report_complete, values);
+        }
+    }
+    collect(&report.tree, complete, &mut values);
+    values
+}
 
 impl ScanHistory {
     pub(crate) fn remember_projects(&mut self, projects: &[PathBuf]) {
         if self.archive.projects != projects {
-            self.archive.projects = projects.to_vec();
+            Arc::make_mut(&mut self.archive).projects = projects.to_vec();
             self.dirty = true;
         }
+    }
+
+    pub(crate) fn queue_explorer(&mut self, fold: ExplorerFold) {
+        self.pending_explorer = Some(fold);
+    }
+
+    /// Fold at most `limit` explorer samples. True when some remain.
+    pub(crate) fn drain_explorer(&mut self, limit: usize) -> bool {
+        let (saved, batch, at, done) = {
+            let Some(fold) = self.pending_explorer.as_mut() else {
+                return false;
+            };
+            let saved = fold.saved.take();
+            let end = fold.cursor.saturating_add(limit).min(fold.samples.len());
+            let batch = fold.samples[fold.cursor..end].to_vec();
+            fold.cursor = end;
+            let done = fold.cursor >= fold.samples.len();
+            (saved, batch, fold.at, done)
+        };
+        if done {
+            self.pending_explorer = None;
+        }
+        if let Some(saved) = saved {
+            self.push_scan(saved);
+        }
+        if !batch.is_empty() {
+            self.record_batch(Source::Explorer, batch, at);
+        }
+        !done
+    }
+
+    fn push_scan(&mut self, saved: SavedScan) {
+        let scans = &mut Arc::make_mut(&mut self.archive).scans;
+        scans.push(saved);
+        if scans.len() > MAX_SCANS {
+            scans.remove(0);
+        }
+        self.dirty = true;
     }
 
     pub(crate) fn record_batch(
@@ -29,77 +121,43 @@ impl ScanHistory {
                 })
                 .or_insert((usage, basis));
         }
-        for (path, (usage, basis)) in unique {
-            let index = if let Some(&index) = self.lookup.get(&(source, path.clone())) {
-                index
-            } else {
-                let index = self.archive.series.len();
-                self.archive.series.push(Series {
-                    source,
-                    path: path.clone(),
-                    points: Vec::new(),
-                });
-                self.lookup.insert((source, path), index);
-                index
-            };
-            let points = &mut self.archive.series[index].points;
-            if points.last().is_some_and(|point| point.at == at) {
-                points.pop();
-            }
-            points.push(Point { at, usage, basis });
-            points.sort_by_key(|point| point.at);
-            if points.len() > MAX_POINTS {
-                points.remove(0);
-            }
-        }
-        if self.archive.series.len() > MAX_PATHS {
-            self.archive
-                .series
-                .sort_by_key(|series| std::cmp::Reverse(series.latest().at));
-            self.archive.series.truncate(MAX_PATHS);
-            self.reindex();
-        }
-        self.dirty = true;
-    }
-
-    pub(crate) fn record_scan(&mut self, report: &InventoryReport, at: u64) {
-        let mut values = Vec::new();
-        fn collect(
-            node: &DirectoryNode,
-            report_complete: bool,
-            values: &mut Vec<(PathBuf, DiskUsage, Basis)>,
-        ) {
-            values.push((
-                node.path.clone(),
-                DiskUsage {
-                    bytes: node.disk_bytes(),
-                    logical_bytes: node.logical_bytes,
-                    files: node.files,
-                    errors: u64::from(!report_complete || node.incomplete),
-                    complete: report_complete && !node.incomplete,
-                },
-                if node.allocated_bytes.is_some() {
-                    Basis::Allocated
+        let truncated = {
+            let archive = Arc::make_mut(&mut self.archive);
+            let lookup = &mut self.lookup;
+            for (path, (usage, basis)) in unique {
+                let index = if let Some(&index) = lookup.get(&(source, path.clone())) {
+                    index
                 } else {
-                    Basis::Logical
-                },
-            ));
-            for child in &node.children {
-                collect(child, report_complete, values);
+                    let index = archive.series.len();
+                    archive.series.push(Series {
+                        source,
+                        path: path.clone(),
+                        points: Vec::new(),
+                    });
+                    lookup.insert((source, path), index);
+                    index
+                };
+                let points = &mut archive.series[index].points;
+                if points.last().is_some_and(|point| point.at == at) {
+                    points.pop();
+                }
+                points.push(Point { at, usage, basis });
+                points.sort_by_key(|point| point.at);
+                if points.len() > MAX_POINTS {
+                    points.remove(0);
+                }
             }
-        }
-        collect(
-            &report.tree,
-            !report.capped && report.errors == 0,
-            &mut values,
-        );
-        self.record_batch(Source::Explorer, values, at);
-        self.archive.scans.push(SavedScan {
-            at,
-            report: report.clone(),
-        });
-        if self.archive.scans.len() > MAX_SCANS {
-            self.archive.scans.remove(0);
+            let over = archive.series.len() > MAX_PATHS;
+            if over {
+                archive
+                    .series
+                    .sort_by_key(|series| std::cmp::Reverse(series.latest().at));
+                archive.series.truncate(MAX_PATHS);
+            }
+            over
+        };
+        if truncated {
+            self.reindex();
         }
         self.dirty = true;
     }
@@ -144,7 +202,7 @@ impl ScanHistory {
         if !self.writable || !self.dirty || self.last_write.elapsed() < Duration::from_secs(2) {
             return;
         }
-        let archive = self.archive.clone();
+        let archive = Arc::clone(&self.archive);
         let path = self.path.clone();
         let (tx, rx) = crossbeam_channel::bounded(1);
         self.writer = Some(rx);

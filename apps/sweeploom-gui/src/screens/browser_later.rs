@@ -19,7 +19,7 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
         ui.label(message.clone());
     }
     if shelf.entries.is_empty() {
-        ui.label("Nothing saved yet. On Tabs, check rows and Save selected to Later.");
+        ui.label("Nothing saved on the Later shelf.");
         return;
     }
     ui.horizontal_wrapped(|ui| {

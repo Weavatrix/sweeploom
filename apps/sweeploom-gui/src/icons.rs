@@ -31,6 +31,8 @@ pub enum Glyph {
     Disk,
     /// Volume / free space.
     Volume,
+    /// Two linked nodes.
+    Network,
     /// Sort descending.
     SortDesc,
     /// Sort ascending.
@@ -60,6 +62,7 @@ pub fn paint(painter: &egui::Painter, glyph: Glyph, rect: egui::Rect, color: Col
         Glyph::Cpu => bars(painter, rect, color),
         Glyph::Disk => platter(painter, rect, stroke, color),
         Glyph::Volume => drive(painter, rect, stroke),
+        Glyph::Network => link(painter, rect, stroke),
         Glyph::SortDesc => triangle(painter, rect, color, true),
         Glyph::SortAsc => triangle(painter, rect, color, false),
     }
@@ -234,6 +237,16 @@ fn platter(painter: &egui::Painter, rect: egui::Rect, stroke: Stroke, color: Col
     painter.circle_stroke(rect.center(), rect.width() * 0.42, stroke);
     painter.circle_stroke(rect.center(), rect.width() * 0.22, stroke);
     painter.circle_filled(rect.center(), 1.8, color);
+}
+
+fn link(painter: &egui::Painter, rect: egui::Rect, stroke: Stroke) {
+    let y = rect.center().y;
+    let radius = rect.width() * 0.14;
+    let left = Pos2::new(rect.left() + radius + 1.0, y);
+    let right = Pos2::new(rect.right() - radius - 1.0, y);
+    painter.line_segment([left, right], stroke);
+    painter.circle_stroke(left, radius, stroke);
+    painter.circle_stroke(right, radius, stroke);
 }
 
 fn drive(painter: &egui::Painter, rect: egui::Rect, stroke: Stroke) {

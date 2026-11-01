@@ -52,7 +52,7 @@ const SCREENS: [(&str, Nav, Option<usize>); 18] = [
     ("cleanup-apps", Nav::Cleanup, Some(4)),
     ("cleanup-models", Nav::Cleanup, Some(5)),
     ("cleanup-data", Nav::Cleanup, Some(6)),
-    ("projects", Nav::Projects, None),
+    ("projects", Nav::Cleanup, Some(7)),
     ("explorer", Nav::Explorer, None),
     ("browser", Nav::Browser, None),
     ("ai", Nav::Ai, None),
@@ -186,7 +186,7 @@ pub fn drive(ctx: &egui::Context, app: &mut SweepLoomApp) {
     let settle = match (shot.nav, shot.pane) {
         (Nav::Explorer, _) if crate::edition::STORE => 12,
         (Nav::Ai, _) => 60,
-        (Nav::Projects, _) | (Nav::Cleanup, Some(0)) => 8,
+        (Nav::Cleanup, Some(0 | 7)) => 8,
         (_, Some(_)) => 5,
         _ => 3,
     };

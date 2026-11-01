@@ -18,7 +18,7 @@ use groups::size_order;
 pub(crate) use groups::table_lines;
 
 use super::project_facts::{
-    Acc, Bit, artifact_label, cluster_parent, cluster_title, reclaimable_bytes,
+    Acc, Bit, artifact_label, cluster_parent, cluster_title, reclaimable_bytes, top_bits,
 };
 
 /// How Projects cluster rows.
@@ -26,7 +26,8 @@ use super::project_facts::{
 pub enum ProjectGroup {
     /// Cargo / Node / Python.
     Kind,
-    /// Immediate parent folder.
+    /// Nested projects under the outermost project. A repo with nothing nested
+    /// under it is one row; its parent directory is not a row.
     Parent,
     /// Flat sortable list.
     None,
@@ -55,6 +56,8 @@ pub(crate) struct ProjectCard {
     pub folder: String,
     pub folder_key: String,
     pub artifacts: String,
+    /// Generated folders this project can clean, largest first.
+    pub generated: Vec<Bit>,
 }
 
 pub(crate) enum Line {
@@ -66,6 +69,11 @@ pub(crate) enum Line {
         expanded: bool,
     },
     Project(usize),
+    /// One generated folder under a project. The project folder itself is not this row.
+    Artifact {
+        project: usize,
+        bit: usize,
+    },
 }
 
 /// Rebuild cards only when inputs change. Marker facts come from a cache, so a
@@ -124,10 +132,19 @@ fn collect_accs(app: &SweepLoomApp) -> Vec<Acc> {
         acc.bits.push(Bit {
             path: row.candidate.path.clone(),
             bytes: row.candidate.logical_bytes,
-            title: row_caption(&row.title),
+            title: folder_title(&row.candidate.path, &row.title),
         });
     }
     map.into_values().collect()
+}
+
+/// `target` and `node_modules`, not the analyzer's mode name.
+fn folder_title(path: &std::path::Path, fallback: &str) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| row_caption(fallback))
 }
 
 fn collect_paths(app: &SweepLoomApp) -> HashSet<PathBuf> {
@@ -199,6 +216,7 @@ impl ProjectCard {
             .collect::<Vec<_>>()
             .join(", ");
         let parent = cluster_parent(&acc.path, projects);
+        let generated = top_bits(&acc.bits);
         let (bytes, size_error) = match sizes.get(&acc.path) {
             Some(Ok(usage)) => (Some(*usage), None),
             Some(Err(error)) => (None, Some(error.clone())),
@@ -209,7 +227,8 @@ impl ProjectCard {
             folder_key: parent.to_string_lossy().into_owned(),
             size_error,
             artifact_bytes: reclaimable_bytes(&acc.bits),
-            artifacts: artifact_label(facts.cargo, &acc.bits),
+            artifacts: artifact_label(facts.cargo, &generated),
+            generated,
             path: acc.path,
             bytes,
             kinds: labels,

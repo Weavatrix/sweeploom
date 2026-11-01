@@ -117,6 +117,37 @@ pub(super) fn pretty(runtime: &str) -> String {
     )
 }
 
+/// Explorer title for one simulator device folder: `Name · iOS 26.5`.
+/// `None` keeps the folder's UUID on the row.
+pub(crate) fn folder_label(path: &Path) -> Option<String> {
+    let file = path.file_name()?.to_str()?;
+    if !is_udid(file) || !device_set(path) {
+        return None;
+    }
+    let (name, runtime) = device(path)?;
+    if name.is_empty() {
+        return None;
+    }
+    let runtime = pretty(&runtime);
+    Some(if runtime.is_empty() {
+        name
+    } else {
+        format!("{name} · {runtime}")
+    })
+}
+
+fn device_set(path: &Path) -> bool {
+    path.parent()
+        .and_then(|dir| dir.file_name())
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            matches!(
+                name,
+                "Devices" | "XCTestDevices" | "Simulator Devices" | "XCPGDevices"
+            )
+        })
+}
+
 fn platform(runtime: &str) -> &'static str {
     let tail = runtime.rsplit('.').next().unwrap_or(runtime);
     match tail.split('-').next().unwrap_or_default() {
@@ -151,6 +182,36 @@ mod tests {
             platform("com.apple.CoreSimulator.SimRuntime.xrOS-2-0"),
             "visionOS"
         );
+    }
+
+    #[test]
+    fn device_folder_label_reads_the_plist_name_and_runtime() {
+        let root = std::env::temp_dir().join(format!("sweeploom-sim-label-{}", std::process::id()));
+        let dir = root
+            .join("Devices")
+            .join("41E3E880-A5C9-4633-9DFA-B6256A422B2C");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("device.plist"),
+            "<dict><key>name</key><string>Echo &amp; Shots</string><key>runtime</key><string>com.apple.CoreSimulator.SimRuntime.watchOS-26-5</string></dict>",
+        )
+        .unwrap();
+        assert_eq!(
+            folder_label(&dir).as_deref(),
+            Some("Echo & Shots · watchOS 26.5")
+        );
+        let elsewhere = root
+            .join("Notes")
+            .join("41E3E880-A5C9-4633-9DFA-B6256A422B2C");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        assert_eq!(folder_label(&elsewhere), None);
+        assert_eq!(folder_label(&root.join("Devices").join("not-a-udid")), None);
+        let missing = root
+            .join("XCTestDevices")
+            .join("80B183B5-0554-4AF2-9EAD-57E5BBED6135");
+        std::fs::create_dir_all(&missing).unwrap();
+        assert_eq!(folder_label(&missing), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

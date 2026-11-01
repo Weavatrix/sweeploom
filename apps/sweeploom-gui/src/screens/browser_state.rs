@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use sweeploom_core::SessionId;
+use sweeploom_core::{ProcessKey, SessionId};
 
 use crate::sort::Sort;
 
@@ -11,7 +11,7 @@ use crate::sort::Sort;
 pub enum BrowserPane {
     /// OS process trees.
     Trees,
-    /// Companion tabs.
+    /// One row per browser process.
     Tabs,
     /// Saved URLs.
     Later,
@@ -29,16 +29,14 @@ pub struct BrowserUi {
     pub tree_ids: HashSet<SessionId>,
     /// Row opened for member details.
     pub selected_tree: Option<SessionId>,
-    /// Companion tabs checked for save/discard.
-    pub tab_ids: HashSet<i64>,
-    /// Unpacked Edge/Chrome extension id (`a`–`p`, 32 chars).
-    pub chromium_id: String,
+    /// Process opened on the Tabs pane.
+    pub selected_tab: Option<ProcessKey>,
     /// Later URLs checked for reopen/remove.
     pub later_urls: HashSet<String>,
     /// Confirm stop helpers.
     pub confirm_helpers: bool,
-    /// Confirm discard.
-    pub confirm_discard: bool,
+    /// Confirm close of the selected tab process.
+    pub confirm_tab: bool,
 }
 
 impl Default for BrowserUi {
@@ -49,11 +47,10 @@ impl Default for BrowserUi {
             tab_sort: Sort::size_desc(),
             tree_ids: HashSet::new(),
             selected_tree: None,
-            tab_ids: HashSet::new(),
-            chromium_id: String::new(),
+            selected_tab: None,
             later_urls: HashSet::new(),
             confirm_helpers: false,
-            confirm_discard: false,
+            confirm_tab: false,
         }
     }
 }

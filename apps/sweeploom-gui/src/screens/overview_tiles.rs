@@ -117,11 +117,12 @@ fn cpu_card(app: &SweepLoomApp, cores: &cpu_cores::CoreHistory) -> Metric {
         .as_ref()
         .map(|item| item.cpu.usage_percent)
         .unwrap_or(0.0);
-    // Float sums start at -0.0; keep the caption from reading "-0%".
-    let stale_cpu = idle(app)
+    let tracked = app
+        .sessions
+        .iter()
         .map(|session| session.cpu_percent.max(0.0))
-        .sum::<f32>()
-        .abs();
+        .sum::<f32>();
+    let sessions = crate::format::cpu_percent_label(tracked, cores.cores.len());
     Metric {
         tile: tile(
             Glyph::Cpu,
@@ -130,7 +131,7 @@ fn cpu_card(app: &SweepLoomApp, cores: &cpu_cores::CoreHistory) -> Metric {
             if crate::edition::STORE {
                 cores.summary()
             } else {
-                format!("{} · {stale_cpu:.0}% in idle sessions", cores.summary())
+                format!("{} · sessions {sessions}", cores.summary())
             },
             if cpu >= 85.0 {
                 Tone::Warn

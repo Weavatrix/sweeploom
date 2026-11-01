@@ -82,7 +82,7 @@ fn status(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     ui.add_space(crate::theme::SM);
     crate::widgets::toolbar(ui, |ui| {
         let paths = app.selected_explorer.iter().cloned().collect::<Vec<_>>();
-        crate::disk_actions::toolbar(app, ui, &paths);
+        crate::disk_actions::toolbar(app, ui, &paths, true);
     });
     crate::widgets::action_note(ui, app.action_message.as_deref());
     if let Some(report) = &app.inventory {

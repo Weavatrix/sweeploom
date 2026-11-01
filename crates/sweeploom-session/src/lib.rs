@@ -31,7 +31,9 @@ pub use idle_agent::{IDLE_BENCH_KINDS, idle_2gb_agent, idle_agent_survive, naive
 pub use node::{NodeIdentity, is_node, is_tool_installation, node_identity, version_from_path};
 pub use plan::{is_reclaim_candidate, plan_free_ram, plan_quiet_workstation, plan_reduce_cpu};
 
-use sweeploom_core::{LiveSession, ProcessSnapshot};
+use std::collections::HashMap;
+
+use sweeploom_core::{LiveSession, ProcessKey, ProcessSnapshot, SessionId};
 use sweeploom_process::ProcessSnapshotSet;
 
 /// Build logical sessions from a process snapshot.
@@ -56,11 +58,14 @@ pub fn sessions_from_snapshot(
 }
 
 fn stamp_session_ids(processes: &mut [ProcessSnapshot], sessions: &[LiveSession]) {
+    let mut owner: HashMap<ProcessKey, SessionId> = HashMap::new();
+    for session in sessions {
+        for key in &session.processes {
+            owner.entry(*key).or_insert(session.id);
+        }
+    }
     for process in processes {
-        process.session = sessions
-            .iter()
-            .find(|session| session.processes.contains(&process.key))
-            .map(|session| session.id);
+        process.session = owner.get(&process.key).copied();
     }
 }
 

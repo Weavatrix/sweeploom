@@ -7,24 +7,21 @@ use sweeploom_core::{
 };
 use sweeploom_session::{is_node, node_identity};
 
+use super::session_lookup::ProcessIndex;
 use super::session_rows::SessionRow;
+use super::simulator;
 use crate::node_versions::NodeVersions;
-#[path = "../cleanup_ios_session.rs"]
-mod simulator;
 
 pub(super) fn root<'a>(
     session: &LiveSession,
-    processes: &'a [ProcessSnapshot],
+    index: &ProcessIndex<'a>,
 ) -> Option<&'a ProcessSnapshot> {
-    session
-        .processes
-        .first()
-        .and_then(|key| processes.iter().find(|p| p.key == *key))
+    session.processes.first().and_then(|key| index.get(*key))
 }
 
 /// Title shown in tables and details.
-pub fn title(session: &LiveSession, processes: &[ProcessSnapshot]) -> String {
-    if let Some(process) = root(session, processes) {
+pub fn title(session: &LiveSession, index: &ProcessIndex<'_>) -> String {
+    if let Some(process) = root(session, index) {
         if let Some(simulator) = simulator::describe(process) {
             return simulator.title;
         }
@@ -53,18 +50,14 @@ pub fn title(session: &LiveSession, processes: &[ProcessSnapshot]) -> String {
 pub(super) fn row(
     index: usize,
     session: &LiveSession,
-    processes: &[ProcessSnapshot],
+    lookup: &ProcessIndex<'_>,
     versions: &NodeVersions,
     now: SystemTime,
 ) -> SessionRow {
-    let title = title(session, processes);
-    let root = root(session, processes);
+    let title = title(session, lookup);
+    let root = root(session, lookup);
     let identity = root.and_then(node_identity);
-    let node_procs = session
-        .processes
-        .iter()
-        .filter(|key| processes.iter().any(|p| p.key == **key && is_node(p)))
-        .count();
+    let node_procs = node_count(session, lookup);
     let pid = root
         .map(|p| format!("PID {}", p.pid))
         .unwrap_or_else(|| "PID unavailable".into());
@@ -130,9 +123,10 @@ pub(super) fn row(
             .as_ref()
             .map(|p| p.0.display().to_string())
             .unwrap_or_else(|| "not attributed".into()),
-        root.map(|p| launch_chain(p, processes))
+        root.map(|p| launch_chain(p, lookup))
             .unwrap_or_else(|| "unavailable".into())
     );
+    let (memory_hold, memory_tip) = super::session_memory::note(session, lookup);
     SessionRow {
         index,
         title,
@@ -147,7 +141,18 @@ pub(super) fn row(
         procs: session.processes.len(),
         status: status(session).into(),
         project: source,
+        memory_hold,
+        memory_tip,
+        icon: root.and_then(|process| crate::icon_path::for_process(process, lookup.all())),
     }
+}
+
+pub(super) fn node_count(session: &LiveSession, index: &ProcessIndex<'_>) -> usize {
+    session
+        .processes
+        .iter()
+        .filter(|key| index.get(**key).is_some_and(is_node))
+        .count()
 }
 
 pub(super) fn status(session: &LiveSession) -> &'static str {
@@ -193,7 +198,7 @@ pub(super) fn duration(span: Duration) -> String {
     }
 }
 
-pub(super) fn launch_chain(process: &ProcessSnapshot, processes: &[ProcessSnapshot]) -> String {
+pub(super) fn launch_chain(process: &ProcessSnapshot, index: &ProcessIndex<'_>) -> String {
     let mut parent = process.parent;
     let mut seen = HashSet::new();
     let mut labels = Vec::new();
@@ -201,7 +206,7 @@ pub(super) fn launch_chain(process: &ProcessSnapshot, processes: &[ProcessSnapsh
         if !seen.insert(key) || labels.len() >= 12 {
             break;
         }
-        let Some(p) = processes.iter().find(|p| p.key == key) else {
+        let Some(p) = index.get(key) else {
             labels.push(format!("PID {} (not in snapshot)", key.pid));
             break;
         };
@@ -219,7 +224,7 @@ pub(super) fn launch_chain(process: &ProcessSnapshot, processes: &[ProcessSnapsh
 }
 
 /// Sessions worth showing before the leftover-app flood.
-pub fn is_spotlight(session: &LiveSession, processes: &[ProcessSnapshot]) -> bool {
+pub fn is_spotlight(session: &LiveSession, index: &ProcessIndex<'_>) -> bool {
     if !matches!(session.kind, SessionKind::GenericApp | SessionKind::Unknown) {
         return true;
     }
@@ -230,15 +235,14 @@ pub fn is_spotlight(session: &LiveSession, processes: &[ProcessSnapshot]) -> boo
         return true;
     }
     session.processes.iter().any(|key| {
-        processes.iter().any(|p| {
-            p.key == *key
-                && matches!(
-                    p.safety_class,
-                    ProcessSafetyClass::Agent
-                        | ProcessSafetyClass::DeveloperTool
-                        | ProcessSafetyClass::DevServer
-                        | ProcessSafetyClass::Helper
-                )
+        index.get(*key).is_some_and(|process| {
+            matches!(
+                process.safety_class,
+                ProcessSafetyClass::Agent
+                    | ProcessSafetyClass::DeveloperTool
+                    | ProcessSafetyClass::DevServer
+                    | ProcessSafetyClass::Helper
+            )
         })
     })
 }

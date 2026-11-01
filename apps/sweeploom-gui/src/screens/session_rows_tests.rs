@@ -20,6 +20,9 @@ fn row(title: &str, rss: u64, index: usize) -> SessionRow {
         procs: 2,
         status: "Active now".to_owned(),
         project: "Unknown".to_owned(),
+        memory_hold: String::new(),
+        memory_tip: String::new(),
+        icon: None,
     }
 }
 

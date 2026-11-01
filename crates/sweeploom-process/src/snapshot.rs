@@ -96,6 +96,13 @@ impl ProcessSampler {
         self.system.refresh_specifics(quiet_kind());
     }
 
+    /// CPU percent and RAM after a quiet refresh. No process walk.
+    #[must_use]
+    pub fn quiet_meter(&mut self) -> (f32, HostMemory) {
+        self.pump_quiet();
+        (self.system.global_cpu_usage(), host_memory(&self.system))
+    }
+
     /// Drop process rows so a hidden tray watch stays cheap.
     pub fn enter_quiet(&mut self) {
         self.system = System::new();

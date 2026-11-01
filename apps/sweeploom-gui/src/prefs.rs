@@ -1,7 +1,8 @@
-//! Persisted appearance and tray preferences.
+//! Persisted appearance, power and tray preferences.
 
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
 /// Color theme selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -13,6 +14,8 @@ pub enum ThemeMode {
     Dark,
     /// Light palette.
     Light,
+    /// Night City: near-black canvas and the red 2077 accent.
+    Cyberpunk,
 }
 
 impl ThemeMode {
@@ -23,6 +26,89 @@ impl ThemeMode {
             Self::Auto => "Auto",
             Self::Dark => "Dark",
             Self::Light => "Light",
+            Self::Cyberpunk => "Cyberpunk",
+        }
+    }
+}
+
+/// How hard SweepLoom works while the window is open.
+///
+/// Balanced is the default. A missing or unknown value stays Balanced, so an
+/// older `prefs.json` does not reset the theme or the tray.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerMode {
+    /// Slow samples, and project folders only while Projects is open.
+    Low,
+    /// Sample every second and measure project folders on any screen.
+    High,
+    /// A few samples a minute. Project folders only while Projects is open.
+    ///
+    /// Last, so an unknown saved value lands here instead of wiping prefs.
+    #[default]
+    #[serde(other)]
+    Balanced,
+}
+
+impl PowerMode {
+    /// Short label for settings.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Balanced => "Balanced",
+            Self::High => "High",
+        }
+    }
+
+    /// How often the process table is refreshed.
+    #[must_use]
+    pub const fn sample_interval(self) -> Duration {
+        match self {
+            Self::Low => Duration::from_secs(8),
+            Self::Balanced => Duration::from_secs(3),
+            Self::High => Duration::from_secs(1),
+        }
+    }
+
+    /// How often the open window redraws when nothing is scanning.
+    #[must_use]
+    pub const fn repaint_interval(self) -> Duration {
+        match self {
+            Self::Low => Duration::from_secs(2),
+            Self::Balanced => Duration::from_secs(1),
+            Self::High => Duration::from_millis(200),
+        }
+    }
+
+    /// Project folders measured at once.
+    #[must_use]
+    pub const fn measure_batch(self) -> usize {
+        match self {
+            Self::Low | Self::Balanced => 1,
+            Self::High => 8,
+        }
+    }
+
+    /// Low and Balanced walk project folders only on the Projects screen.
+    #[must_use]
+    pub const fn measures_on_projects_only(self) -> bool {
+        !matches!(self, Self::High)
+    }
+
+    /// One line under the Settings control.
+    #[must_use]
+    pub const fn summary(self) -> &'static str {
+        match self {
+            Self::Low => {
+                "Samples every 8 seconds. Project folders are measured one at a time, and only while Projects is open."
+            }
+            Self::Balanced => {
+                "Samples every 3 seconds. Project folders are measured one at a time, and only while Projects is open."
+            }
+            Self::High => {
+                "Samples every second and redraws quickly. Project folders are measured in batches on any screen."
+            }
         }
     }
 }
@@ -36,6 +122,9 @@ pub struct Prefs {
     pub ui_scale: f32,
     /// Close hides to the tray instead of quitting.
     pub tray_enabled: bool,
+    /// CPU and disk-walk cap. Missing in older files, so it defaults.
+    #[serde(default)]
+    pub power: PowerMode,
 }
 
 impl Default for Prefs {
@@ -44,6 +133,7 @@ impl Default for Prefs {
             theme: ThemeMode::Auto,
             ui_scale: 1.0,
             tray_enabled: true,
+            power: PowerMode::Balanced,
         }
     }
 }
@@ -104,6 +194,7 @@ mod tests {
             theme: ThemeMode::Light,
             ui_scale: 1.15,
             tray_enabled: false,
+            power: PowerMode::Low,
         };
         prefs.save(&path);
         let loaded = Prefs::load(&path);
@@ -111,5 +202,58 @@ mod tests {
         assert_eq!(loaded.theme, ThemeMode::Light);
         assert!((loaded.ui_scale - 1.15).abs() < f32::EPSILON);
         assert!(!loaded.tray_enabled);
+        assert_eq!(loaded.power, PowerMode::Low);
+    }
+
+    #[test]
+    fn missing_power_keeps_theme_and_defaults_to_balanced() {
+        let json = r#"{"theme":"light","ui_scale":1.3,"tray_enabled":false}"#;
+        let prefs: Prefs = serde_json::from_str(json).unwrap();
+        assert_eq!(prefs.theme, ThemeMode::Light);
+        assert!(!prefs.tray_enabled);
+        assert_eq!(prefs.power, PowerMode::Balanced);
+    }
+
+    #[test]
+    fn unknown_power_does_not_reset_prefs() {
+        let json = r#"{"theme":"dark","ui_scale":1.0,"tray_enabled":true,"power":"turbo"}"#;
+        let prefs: Prefs = serde_json::from_str(json).unwrap();
+        assert_eq!(prefs.theme, ThemeMode::Dark);
+        assert!(prefs.tray_enabled);
+        assert_eq!(prefs.power, PowerMode::Balanced);
+    }
+
+    #[test]
+    fn cyberpunk_round_trips_without_resetting_power() {
+        let json = r#"{"theme":"cyberpunk","ui_scale":1.0,"tray_enabled":true,"power":"low"}"#;
+        let prefs: Prefs = serde_json::from_str(json).unwrap();
+        assert_eq!(prefs.theme, ThemeMode::Cyberpunk);
+        assert_eq!(prefs.theme.label(), "Cyberpunk");
+        assert_eq!(prefs.power, PowerMode::Low);
+    }
+
+    #[test]
+    fn power_modes_cap_sampling_repaints_and_folder_walks() {
+        assert_eq!(PowerMode::Low.sample_interval(), Duration::from_secs(8));
+        assert_eq!(PowerMode::Low.repaint_interval(), Duration::from_secs(2));
+        assert_eq!(PowerMode::Low.measure_batch(), 1);
+        assert!(PowerMode::Low.measures_on_projects_only());
+        assert_eq!(
+            PowerMode::Balanced.sample_interval(),
+            Duration::from_secs(3)
+        );
+        assert_eq!(
+            PowerMode::Balanced.repaint_interval(),
+            Duration::from_secs(1)
+        );
+        assert_eq!(PowerMode::Balanced.measure_batch(), 1);
+        assert!(PowerMode::Balanced.measures_on_projects_only());
+        assert_eq!(PowerMode::High.sample_interval(), Duration::from_secs(1));
+        assert_eq!(
+            PowerMode::High.repaint_interval(),
+            Duration::from_millis(200)
+        );
+        assert_eq!(PowerMode::High.measure_batch(), 8);
+        assert!(!PowerMode::High.measures_on_projects_only());
     }
 }

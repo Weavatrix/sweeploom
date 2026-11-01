@@ -227,3 +227,27 @@ fn cursor_keeps_unclassified_node_helper() {
             .any(|session| session.kind == SessionKind::Terminal)
     );
 }
+
+#[test]
+fn deep_chain_groups_in_one_walk() {
+    let count = 400_u32;
+    let mut processes = Vec::with_capacity(count as usize);
+    // Child before parent: the old rescan added one link per pass over the table.
+    for pid in (1..=count).rev() {
+        let parent = (pid > 1).then_some(pid - 1);
+        processes.push(proc(pid, parent, "worker", None, &["worker"], 100, 0.0));
+    }
+    let start = std::time::Instant::now();
+    let sessions = group_sessions(&processes);
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed < Duration::from_millis(100),
+        "grouping stalled: {elapsed:?}"
+    );
+    let tree = sessions
+        .iter()
+        .find(|session| session.processes.iter().any(|key| key.pid == 1))
+        .expect("root");
+    assert_eq!(tree.processes.len(), count as usize);
+    assert_eq!(tree.processes[0].pid, 1);
+}

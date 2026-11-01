@@ -3,12 +3,14 @@
 mod bookmark;
 mod files;
 mod home;
+mod icon;
 mod panel;
 mod private_api;
 
 pub(crate) use bookmark::{Access, create_bookmark, resolve_bookmark};
 pub(crate) use files::{move_to_trash, reveal_in_finder};
 pub(crate) use home::{real_home, sysctl_u32};
+pub(crate) use icon::{app_bundle_path, app_icon_png};
 pub(crate) use panel::pick_folders;
 
 use objc2::rc::Retained;

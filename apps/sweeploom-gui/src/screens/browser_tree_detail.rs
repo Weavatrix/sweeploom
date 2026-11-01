@@ -52,13 +52,15 @@ fn draw_tree_detail(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
             ui.label(RichText::new("Member processes").strong());
             for key in &session.processes {
                 if let Some(process) = processes.iter().find(|item| item.key == *key) {
+                    let cores = crate::widgets::logical_cores(ui.ctx());
                     ui.label(format!(
-                        "{}  pid {}  {}  {:.1}%",
+                        "{}  pid {}  {}  {}",
                         process.name,
                         process.pid,
                         format_bytes(process.rss_bytes),
-                        process.cpu_percent
-                    ));
+                        crate::format::cpu_percent_label(process.cpu_percent, cores)
+                    ))
+                    .on_hover_text(crate::format::cpu_hover(process.cpu_percent, cores));
                 }
             }
         });

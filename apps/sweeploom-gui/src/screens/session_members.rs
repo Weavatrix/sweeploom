@@ -10,57 +10,92 @@ use crate::nav::Nav;
 use crate::widgets::pointer;
 
 pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
-    let members = member_snapshots(app, session);
-    if members.is_empty() {
-        return;
+    let root = session.processes.first().copied();
+    let mut selected = std::mem::take(&mut app.helper_keys);
+    let mut open_browser = false;
+    let stoppable = paint_members(app, ui, session, root, &mut selected, &mut open_browser);
+    app.helper_keys = selected;
+    if open_browser {
+        app.nav = Nav::Browser;
     }
+    if stoppable {
+        draw_stop(app, ui, session);
+    }
+}
+
+fn paint_members(
+    app: &SweepLoomApp,
+    ui: &mut egui::Ui,
+    session: &LiveSession,
+    root: Option<ProcessKey>,
+    selected: &mut std::collections::HashSet<ProcessKey>,
+    open_browser: &mut bool,
+) -> bool {
+    let Some(snapshot) = &app.snapshot else {
+        return false;
+    };
+    let index = super::session_lookup::ProcessIndex::new(&snapshot.processes);
+    let mut members: Vec<&ProcessSnapshot> = session
+        .processes
+        .iter()
+        .filter_map(|key| index.get(*key))
+        .collect();
+    if members.is_empty() {
+        return false;
+    }
+    members.sort_by_key(|process| std::cmp::Reverse(process.rss_bytes));
     ui.add_space(crate::theme::SM);
     crate::widgets::section_heading(ui, &format!("Member processes · {}", members.len()));
     if session.kind == SessionKind::Browser {
         ui.label("Tabs are not OS processes. Discard stale tabs on Browser; this tree stays Keep.");
         if pointer(ui.button("Open Browser")).clicked() {
-            app.nav = Nav::Browser;
+            *open_browser = true;
         }
         for process in members.iter().take(16) {
             ui.label(format!(
-                "{}  pid {}  {}  {:.1}%",
+                "{}  pid {}  {}  {}",
                 process.name,
                 process.pid,
                 format_bytes(process.rss_bytes),
-                process.cpu_percent
+                crate::format::cpu_percent_label(
+                    process.cpu_percent,
+                    crate::widgets::logical_cores(ui.ctx()),
+                )
+            ))
+            .on_hover_text(crate::format::cpu_hover(
+                process.cpu_percent,
+                crate::widgets::logical_cores(ui.ctx()),
             ));
         }
-        return;
+        return false;
     }
     crate::widgets::caption(
         ui,
-        "Check a helper to stop it without ending the whole session. Root is the session itself.",
+        "Largest resident memory first. Shared pages are counted in each process. Check a helper to stop it without ending the session. Root is the session itself.",
     );
     ui.add_space(crate::theme::SM);
-    let root = session.processes.first().copied();
-    let mut selected = std::mem::take(&mut app.helper_keys);
-    for process in &members {
-        draw_member_row(ui, process, root, &mut selected);
-    }
-    app.helper_keys = selected;
-    draw_stop(app, ui, session);
+    paint_member_list(ui, session.id.0, &members, root, selected);
+    true
 }
 
-fn member_snapshots(app: &SweepLoomApp, session: &LiveSession) -> Vec<ProcessSnapshot> {
-    let Some(snapshot) = &app.snapshot else {
-        return Vec::new();
-    };
-    session
-        .processes
-        .iter()
-        .filter_map(|key| {
-            snapshot
-                .processes
-                .iter()
-                .find(|process| process.key == *key)
-                .cloned()
-        })
-        .collect()
+fn paint_member_list(
+    ui: &mut egui::Ui,
+    session_id: u64,
+    members: &[&ProcessSnapshot],
+    root: Option<ProcessKey>,
+    selected: &mut std::collections::HashSet<ProcessKey>,
+) {
+    const ROW: f32 = 72.0;
+    let height = (members.len() as f32 * (ROW + ui.spacing().item_spacing.y)).min(320.0);
+    egui::ScrollArea::vertical()
+        .id_salt(("session-members", session_id))
+        .max_height(height)
+        .auto_shrink([false, true])
+        .show_rows(ui, ROW, members.len(), |ui, range| {
+            for index in range {
+                draw_member_row(ui, members[index], root, selected);
+            }
+        });
 }
 
 fn draw_member_row(
@@ -72,15 +107,15 @@ fn draw_member_row(
     let blocked = process.safety_class == ProcessSafetyClass::SystemCritical;
     let mut on = selected.contains(&process.key);
     let role = member_role(process, root);
-    let cmd = process.command.join(" ");
     let identity = sweeploom_session::node_identity(process);
     let title = identity
         .as_ref()
         .map(|id| format!("Node · {}", id.workload))
         .unwrap_or_else(|| process.name.clone());
-    crate::widgets::panel_frame(ui).show(ui, |ui| {
+    let cores = crate::widgets::logical_cores(ui.ctx());
+    let response = crate::widgets::panel_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.horizontal_top(|ui| {
+        ui.horizontal(|ui| {
             if crate::widgets::check_enabled(ui, &mut on, !blocked).changed() {
                 if on {
                     selected.insert(process.key);
@@ -88,70 +123,61 @@ fn draw_member_row(
                     selected.remove(&process.key);
                 }
             }
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(title).strong());
-                    let tone = if role == "root" {
-                        crate::theme::Tone::Info
-                    } else {
-                        crate::theme::Tone::Muted
-                    };
-                    crate::widgets::pill(ui, role, tone);
-                });
-                ui.label(
-                    RichText::new(format!(
-                        "PID {} · Parent {} · Running {} · RAM {} · CPU {:.1}%",
-                        process.pid,
-                        process
-                            .parent
-                            .map(|p| p.pid.to_string())
-                            .unwrap_or_else(|| "?".into()),
-                        super::session_label::duration(process.runtime),
-                        format_bytes(process.rss_bytes),
-                        process.cpu_percent
-                    ))
-                    .size(12.5)
-                    .color(crate::theme::muted(ui)),
-                );
-                if !cmd.is_empty() {
-                    egui::CollapsingHeader::new("Process details")
-                        .id_salt(("member-command", process.key))
-                        .show(ui, |ui| {
-                            egui::Grid::new(("member-fields", process.key))
-                                .num_columns(2)
-                                .spacing([20.0, 6.0])
-                                .show(ui, |ui| {
-                                    if let Some(script) =
-                                        identity.as_ref().and_then(|id| id.entrypoint.as_ref())
-                                    {
-                                        super::session_detail::field(
-                                            ui,
-                                            "Script",
-                                            script.display().to_string(),
-                                        );
-                                    }
-                                    super::session_detail::field(ui, "Command", &cmd);
-                                    if let Some(exe) = &process.exe {
-                                        super::session_detail::field(
-                                            ui,
-                                            "Executable",
-                                            exe.display().to_string(),
-                                        );
-                                    }
-                                    if let Some(cwd) = &process.cwd {
-                                        super::session_detail::field(
-                                            ui,
-                                            "Working directory",
-                                            cwd.display().to_string(),
-                                        );
-                                    }
-                                });
-                        });
-                }
-            });
+            ui.label(RichText::new(title).strong());
+            let tone = if role == "root" {
+                crate::theme::Tone::Info
+            } else {
+                crate::theme::Tone::Muted
+            };
+            crate::widgets::pill(ui, role, tone);
+            ui.label(
+                RichText::new(format!(
+                    "PID {} · {} · {}",
+                    process.pid,
+                    format_bytes(process.rss_bytes),
+                    crate::format::cpu_percent_label(process.cpu_percent, cores),
+                ))
+                .size(12.5)
+                .color(crate::theme::muted(ui)),
+            );
         });
     });
+    response
+        .response
+        .on_hover_text(member_tip(process, &identity, cores));
+}
+
+fn member_tip(
+    process: &ProcessSnapshot,
+    identity: &Option<sweeploom_session::NodeIdentity>,
+    cores: usize,
+) -> String {
+    let mut lines = vec![
+        format!(
+            "PID {} · parent {} · up {}",
+            process.pid,
+            process
+                .parent
+                .map(|key| key.pid.to_string())
+                .unwrap_or_else(|| "?".into()),
+            super::session_label::duration(process.runtime)
+        ),
+        crate::format::cpu_hover(process.cpu_percent, cores),
+    ];
+    if let Some(script) = identity.as_ref().and_then(|id| id.entrypoint.as_ref()) {
+        lines.push(format!("Script: {}", script.display()));
+    }
+    if let Some(exe) = &process.exe {
+        lines.push(format!("Executable: {}", exe.display()));
+    }
+    if let Some(cwd) = &process.cwd {
+        lines.push(format!("Working directory: {}", cwd.display()));
+    }
+    let command = process.command.join(" ");
+    if !command.is_empty() {
+        lines.push(format!("Command: {command}"));
+    }
+    lines.join("\n")
 }
 
 fn member_role(process: &ProcessSnapshot, root: Option<ProcessKey>) -> &'static str {

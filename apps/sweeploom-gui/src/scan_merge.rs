@@ -10,20 +10,27 @@ use sweeploom_storage::{InventoryReport, ScanTick, is_discoverable_below};
 use super::RebuildMsg;
 use crate::app::SweepLoomApp;
 
-pub(super) fn take_rebuild(app: &mut SweepLoomApp) {
+/// Fold at most `row_budget` streamed rows. True when the channel still has some.
+pub(super) fn take_rebuild(app: &mut SweepLoomApp, row_budget: usize) -> bool {
     let Some(rx) = app.rebuild_rx.clone() else {
-        return;
+        return false;
     };
-    while let Ok(message) = rx.try_recv() {
+    let mut used = 0usize;
+    while used < row_budget {
+        let Ok(message) = rx.try_recv() else {
+            return false;
+        };
         let outcome = match message {
             RebuildMsg::Projects(projects) => {
                 app.scan_history.remember_projects(&projects);
                 app.project_roots = projects;
                 app.action_message =
                     Some("Projects found. Sizing cleanup candidates in the background…".into());
+                used += 1;
                 continue;
             }
             RebuildMsg::Rows(rows) => {
+                used += rows.len().max(1);
                 let rows = with_disk_bytes(app.inventory.as_ref(), rows);
                 merge_rows(&mut app.review, rows);
                 continue;
@@ -48,14 +55,16 @@ pub(super) fn take_rebuild(app: &mut SweepLoomApp) {
             app.review_after_scan = false;
             app.rebuild_review();
         }
+        return false;
     }
+    !rx.is_empty()
 }
 
 fn with_disk_bytes(report: Option<&InventoryReport>, mut rows: Vec<ReviewRow>) -> Vec<ReviewRow> {
     if let Some(report) = report {
         for row in &mut rows {
             row.candidate.allocated_bytes = report
-                .folder_disk_bytes(&row.candidate.path)
+                .stored_disk_bytes(&row.candidate.path)
                 .or(row.candidate.allocated_bytes);
         }
     }
@@ -111,7 +120,6 @@ fn renumber(review: &mut [ReviewRow]) {
 /// A finished walk adds its projects to Projects; it never replaces discovery.
 pub(super) fn apply_tree(app: &mut SweepLoomApp, report: InventoryReport) {
     let at = crate::scan_history::now_ms();
-    app.scan_history.record_scan(&report, at);
     app.inventory_at = Some(at);
     app.inventory_cached = false;
     app.scan_entries = report.entries;
@@ -128,7 +136,7 @@ pub(super) fn apply_tree(app: &mut SweepLoomApp, report: InventoryReport) {
     for row in &mut app.review {
         if row.candidate.path.starts_with(&report.root) {
             row.candidate.allocated_bytes = report
-                .folder_disk_bytes(&row.candidate.path)
+                .stored_disk_bytes(&row.candidate.path)
                 .or(row.candidate.allocated_bytes);
         }
     }

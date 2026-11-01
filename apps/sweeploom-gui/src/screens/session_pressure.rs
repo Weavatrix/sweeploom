@@ -6,6 +6,7 @@ use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
 
 use super::session_label;
+use super::session_lookup::ProcessIndex;
 
 /// One heavy session in a coverage list.
 #[derive(Clone, Debug, PartialEq)]
@@ -37,7 +38,13 @@ pub struct PressureRow {
 
 /// Live RAM/CPU vs the host totals.
 #[must_use]
-pub fn share_line(session: &LiveSession, used_rss: u64, total_rss: u64, host_cpu: f32) -> String {
+pub fn share_line(
+    session: &LiveSession,
+    used_rss: u64,
+    total_rss: u64,
+    host_cpu: f32,
+    logical_cores: usize,
+) -> String {
     let ram_pct = percent(session.rss_bytes, used_rss.max(1));
     let cpu_note = if host_cpu > 0.05 {
         format!("machine CPU {host_cpu:.0}%")
@@ -45,11 +52,11 @@ pub fn share_line(session: &LiveSession, used_rss: u64, total_rss: u64, host_cpu
         "machine CPU settling".to_owned()
     };
     format!(
-        "This session {} RAM ({ram_pct:.0}% of {} in use / {} total) · {:.1}% CPU · {cpu_note}",
+        "This session {} RAM ({ram_pct:.0}% of {} in use / {} total) · {} of the machine · {cpu_note}",
         format_bytes(session.rss_bytes),
         format_bytes(used_rss),
         format_bytes(total_rss),
-        session.cpu_percent
+        crate::format::cpu_percent_label(session.cpu_percent, logical_cores)
     )
 }
 
@@ -89,12 +96,13 @@ pub fn heaviest(app: &SweepLoomApp) -> Vec<Hog> {
         .as_ref()
         .map(|item| item.processes.as_slice())
         .unwrap_or(&[]);
+    let index = ProcessIndex::new(processes);
     let rows: Vec<PressureRow> = app
         .sessions
         .iter()
         .map(|session| PressureRow {
             id: session.id,
-            title: session_label::title(session, processes),
+            title: session_label::title(session, &index),
             rss: session.rss_bytes,
             cpu: session.cpu_percent,
         })

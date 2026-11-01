@@ -20,6 +20,13 @@ mod rows;
 #[path = "widgets_tests.rs"]
 mod tests;
 
+/// Logical cores in the latest sample. Zero until the first snapshot.
+#[must_use]
+pub fn logical_cores(ctx: &egui::Context) -> usize {
+    ctx.data(|data| data.get_temp::<usize>(egui::Id::new("sweeploom-cpu-count")))
+        .unwrap_or(0)
+}
+
 pub use crate::theme::Tone;
 pub use cards::*;
 pub use charts::*;
@@ -225,10 +232,14 @@ pub fn table<'a>(ui: &'a mut egui::Ui, id: &str) -> egui_extras::TableBuilder<'a
     table
 }
 
-/// Height that keeps a table scrolling inside the remaining window.
+/// Height of a table body so the header and the last row stay on screen.
+///
+/// Callers measure this before the header is drawn. The header sits outside
+/// the scroll area, so giving the body the full remainder clips the last row.
 #[must_use]
 pub fn table_scroll_height(ui: &egui::Ui) -> f32 {
-    ui.available_height().max(180.0)
+    const HEADER_AND_GAP: f32 = 40.0;
+    (ui.available_height() - HEADER_AND_GAP).max(120.0)
 }
 
 /// Title over a muted caption, vertically centered in a table cell.

@@ -41,3 +41,11 @@ pub(crate) fn move_to_trash(_path: &Path) -> Result<Option<PathBuf>> {
 pub(crate) fn reveal_in_finder(_paths: &[PathBuf]) -> Result<()> {
     Err(Error::Unsupported)
 }
+
+pub(crate) fn app_icon_png(_path: &Path) -> Option<Vec<u8>> {
+    None
+}
+
+pub(crate) fn app_bundle_path(_bundle_id: &str) -> Option<PathBuf> {
+    None
+}

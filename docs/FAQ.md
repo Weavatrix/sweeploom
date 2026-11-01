@@ -46,8 +46,8 @@ companion uses the browser's native-messaging channel to a local process
 ([BROWSER.md](BROWSER.md)). The Mac App Store edition makes no network
 connections at all.
 
-**App Store edition vs free edition?** The App Store edition (USD 1.99,
-coming soon; in TestFlight testing, not on sale) is the desktop app in
+**App Store edition vs free edition?** The App Store edition (USD 2.99,
+paid once, coming soon; in TestFlight testing, not on sale) is the desktop app in
 the App Sandbox: only folders you grant, no subprocesses, no network,
 no data collected. Sessions, process control, Docker, simulators, the
 browser companion, Ollama, and the CLI/MCP server stay in the free

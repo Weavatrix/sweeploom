@@ -11,7 +11,7 @@ pub fn panel_frame(ui: &egui::Ui) -> egui::Frame {
     let fill = if ui.visuals().dark_mode {
         egui::Color32::from_rgb(29, 33, 41)
     } else {
-        egui::Color32::from_rgb(247, 248, 250)
+        egui::Color32::from_rgb(251, 250, 248)
     };
     egui::Frame::new()
         .fill(fill)

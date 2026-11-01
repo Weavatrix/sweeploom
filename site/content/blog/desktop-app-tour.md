@@ -86,7 +86,7 @@ How discovery works, and why it got faster while finding more than twice as many
 
 ## App
 
-**Settings** is short on purpose: theme and interface size, keeping SweepLoom in the tray when the window closes (Windows and macOS), starting in the tray at sign-in (Windows), and an About section that says telemetry is None. There is no switch to turn it on.
+**Settings** is short on purpose: theme and interface size, a power limit (Low, Balanced or High) so SweepLoom samples less often and walks project folders only while Projects is open, keeping SweepLoom in the tray when the window closes (Windows and macOS), starting in the tray at sign-in (Windows), and an About section that says telemetry is None. There is no switch to turn it on.
 
 ## One safety model
 

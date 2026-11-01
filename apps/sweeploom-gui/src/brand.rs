@@ -23,6 +23,40 @@ pub fn show_group(ui: &mut egui::Ui, title: &str, kind: Option<SessionKind>, siz
     }
 }
 
+/// System icon for the process file, then provider art, then a glyph.
+pub fn show_marked(
+    ui: &mut egui::Ui,
+    title: &str,
+    kind: Option<SessionKind>,
+    icon: Option<&std::path::Path>,
+    size: f32,
+) {
+    if let Some(path) = icon.filter(|path| !embedded_wins(title, kind, path))
+        && crate::file_icon::show(ui, path, size)
+    {
+        return;
+    }
+    show_group(ui, title, kind, size);
+}
+
+fn embedded_wins(title: &str, kind: Option<SessionKind>, path: &std::path::Path) -> bool {
+    let Some(tool) = kind
+        .and_then(|item| session_tool(item, title))
+        .or_else(|| named_tool(title))
+    else {
+        return false;
+    };
+    let stem = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if tool == "code" {
+        return !(stem.contains("code") || stem.contains("visual studio"));
+    }
+    !stem.contains(tool)
+}
+
 /// Session row mark: provider art or a kind glyph.
 pub fn show_session(ui: &mut egui::Ui, kind: SessionKind, title: &str, size: f32) {
     if let Some(tool) = session_tool(kind, title) {
@@ -133,8 +167,17 @@ fn tool_png(tool: &str) -> Option<(&'static str, &'static [u8])> {
     }
 }
 
-fn show_png(ui: &mut egui::Ui, id: &str, bytes: &[u8], size: f32) {
+pub(crate) fn cached_texture(ctx: &egui::Context, id: &str) -> Option<TextureHandle> {
+    let key = egui::Id::new(("sweeploom-brand", id));
+    ctx.data(|data| data.get_temp::<TextureHandle>(key))
+}
+
+pub(crate) fn paint_png(ui: &mut egui::Ui, id: &str, bytes: &[u8], size: f32) {
     let texture = texture(ui.ctx(), id, bytes);
+    paint_handle(ui, &texture, size);
+}
+
+pub(crate) fn paint_handle(ui: &mut egui::Ui, texture: &TextureHandle, size: f32) {
     let side = size.max(12.0);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
     let radius = side * 0.22;
@@ -146,9 +189,13 @@ fn show_png(ui: &mut egui::Ui, id: &str, bytes: &[u8], size: f32) {
         .paint_at(ui, rect);
 }
 
+fn show_png(ui: &mut egui::Ui, id: &str, bytes: &[u8], size: f32) {
+    paint_png(ui, id, bytes, size);
+}
+
 fn texture(ctx: &egui::Context, id: &str, bytes: &[u8]) -> TextureHandle {
     let key = egui::Id::new(("sweeploom-brand", id));
-    if let Some(handle) = ctx.data(|data| data.get_temp::<TextureHandle>(key)) {
+    if let Some(handle) = cached_texture(ctx, id) {
         return handle;
     }
     let decoded = image::load_from_memory(bytes)
@@ -177,6 +224,19 @@ mod tests {
         assert_eq!(named_tool("Codex"), Some("codex"));
         assert!(!is_vscode("Codex"));
         assert!(is_vscode("Code.exe"));
+    }
+
+    #[test]
+    fn codex_art_wins_when_the_file_is_a_different_app() {
+        let chatgpt = std::path::Path::new("/Applications/ChatGPT.app");
+        let codex = std::path::Path::new("/Applications/Codex.app");
+        assert!(embedded_wins("Codex", Some(SessionKind::Codex), chatgpt));
+        assert!(!embedded_wins("Codex", Some(SessionKind::Codex), codex));
+        assert!(!embedded_wins(
+            "ChatGPT",
+            Some(SessionKind::GenericApp),
+            chatgpt
+        ));
     }
 
     #[test]

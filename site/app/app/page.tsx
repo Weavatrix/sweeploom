@@ -61,7 +61,7 @@ const TABS: Tab[] = [
       { name: "Process tree", body: "The ungrouped process table." },
     ],
     points: [
-      "Filter by tool, Node version, PID or folder. Select a row for its script, runtime, parent and idle evidence, observed activity, and the session's share of host memory and per-core CPU.",
+      "Filter by tool, Node version, PID or folder. Select a row for its script, runtime, parent and idle evidence, observed activity, and the session's share of host memory and of the whole machine's CPU. 50% is half the Mac, not half of one core.",
       "The planner (Free RAM, Cut CPU by, Quiet workstation) only selects rows. Idle agents stay Keep; a recommendation never bypasses a blocker.",
       "Stopping anything is explicit. Terminate session, or Terminate planned… for a planner selection, asks for confirmation, freezes membership by PID plus start time, tries a graceful stop first, and warns when the project has uncommitted Git changes.",
       "Git state for a session's project is read off the UI thread and cached, so selecting a row never stalls the window.",
@@ -158,7 +158,7 @@ const TABS: Tab[] = [
     points: [
       "Discovery covers dev, Developer, Projects, code, src, repos, work, Documents/GitHub, any *Projects folder and loose projects in your home folder, with fair per-folder budgets so one monorepo cannot crowd out the rest.",
       "Markers include Cargo, Node and Deno, Python, Go, Gradle and Maven, Swift, CocoaPods and Xcode, .NET, CMake, Ruby, PHP, Dart, Elixir, Zig, and plain Git repositories. Projects from your last Explorer scan are merged in.",
-      "Sizes cover the entire project folder, source included. Folder groups total their projects and nested projects count once. Group by kind, folder or none.",
+      "Sizes cover the entire project folder, source included. Clean removes generated files only. Nested projects sit under the outer project; a folder that only holds repositories is not itself a project. Group by kind, folder or none.",
       "Saved sizes stay on screen, marked Saved, until fresh measurements replace them. Double-click a project to open it in Explorer.",
     ],
     shots: [
@@ -227,7 +227,8 @@ const TABS: Tab[] = [
     section: "App",
     lead: "Local-only. Telemetry stays off, and there is no switch to turn it on.",
     points: [
-      "Appearance: Auto, Dark or Light theme, and interface size.",
+      "Appearance: Auto, Dark, Light or Cyberpunk, and interface size. Cyberpunk is a near-black canvas with a red accent.",
+      "Power: Low, Balanced or High. Balanced is the default. It samples the machine every few seconds and measures project folders one at a time, only while Projects is open. High is the eager mode.",
       "Background: keep running in the tray when the window closes (Windows and macOS), start in the tray at sign-in (Windows), or launch hidden with sweeploom-gui --tray.",
       "About: telemetry (None), license, the local home and config paths, and the hidden-launch command.",
     ],

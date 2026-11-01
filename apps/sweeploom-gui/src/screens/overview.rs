@@ -5,6 +5,7 @@ use sweeploom_browser::BrowserPressure;
 use sweeploom_core::Recommendation;
 
 use super::session_label;
+use super::session_lookup::ProcessIndex;
 use super::session_pressure;
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
@@ -86,6 +87,7 @@ fn draw_opportunities(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     let mut shown = 0_usize;
     let sessions: Vec<_> = {
         let processes = processes_of(app);
+        let index = ProcessIndex::new(processes);
         app.sessions
             .iter()
             .filter(|session| session.recommendation.recommendation != Recommendation::Keep)
@@ -93,7 +95,7 @@ fn draw_opportunities(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
             .map(|session| {
                 (
                     session.id,
-                    session_label::title(session, processes),
+                    session_label::title(session, &index),
                     format_bytes(session.rss_bytes),
                     session.recommendation.recommendation.label().to_owned(),
                 )

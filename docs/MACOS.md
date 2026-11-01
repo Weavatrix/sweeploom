@@ -59,7 +59,7 @@ state is read in pure Rust with `weavatrix-git`. The build spawns no
 subprocesses, has no network entitlement, and collects no data.
 
 Status: uploaded to App Store Connect for TestFlight testing only; not yet
-approved or on sale. Planned price USD 1.99; the full edition stays free. Apple's
+approved or on sale. Planned price USD 2.99, paid once; the full edition stays free. Apple's
 Standard EULA covers App Store copies, and under MPL-2.0 §3.2 Settings → About
 states that the source of that build is available in this repository
 ([TERMS.md](../TERMS.md#5-the-mac-app-store-edition) section 5).

@@ -49,13 +49,16 @@ fn pick(ui: &egui::Ui, dark_rgb: [u8; 3], light_rgb: [u8; 3]) -> Color32 {
 /// Track behind meters and bars; inset wells.
 #[must_use]
 pub fn inset(ui: &egui::Ui) -> Color32 {
-    pick(ui, [34, 39, 48], [232, 236, 241])
+    if super::is_cyber() {
+        return Color32::from_rgb(40, 16, 22);
+    }
+    pick(ui, [34, 39, 48], [241, 239, 234])
 }
 
 /// Stronger border for checkboxes and inputs.
 #[must_use]
 pub fn border_strong(ui: &egui::Ui) -> Color32 {
-    pick(ui, [84, 92, 106], [168, 176, 188])
+    pick(ui, [84, 92, 106], [210, 204, 193])
 }
 
 /// Text / mark color for a tone. Meets 4.5:1 on cards in both themes.
@@ -64,9 +67,9 @@ pub fn tone(ui: &egui::Ui, tone: Tone) -> Color32 {
     match tone {
         Tone::Neutral => ui.visuals().text_color(),
         Tone::Muted => super::muted(ui),
-        Tone::Ok => pick(ui, [84, 200, 128], [22, 124, 62]),
-        Tone::Warn => pick(ui, [240, 124, 92], [190, 62, 40]),
-        Tone::Caution => pick(ui, [230, 180, 76], [150, 100, 14]),
+        Tone::Ok => pick(ui, [84, 200, 128], [29, 107, 71]),
+        Tone::Warn => pick(ui, [240, 124, 92], [166, 61, 39]),
+        Tone::Caution => pick(ui, [230, 180, 76], [133, 86, 15]),
         Tone::Info => pick(ui, [104, 164, 240], [36, 100, 190]),
     }
 }
@@ -112,7 +115,7 @@ pub fn series(ui: &egui::Ui, index: usize) -> Color32 {
 /// Neutral gray for "Other" / "Free" segments.
 #[must_use]
 pub fn series_rest(ui: &egui::Ui) -> Color32 {
-    pick(ui, [86, 94, 108], [176, 183, 194])
+    pick(ui, [86, 94, 108], [176, 170, 160])
 }
 
 /// Sequential blue ramp for magnitude (0 = near surface, 1 = densest).
@@ -138,8 +141,15 @@ pub fn seq(ui: &egui::Ui, t: f32) -> Color32 {
 pub fn load(ui: &egui::Ui, percent: f32) -> Color32 {
     if percent >= 85.0 {
         tone(ui, Tone::Warn)
-    } else {
+    } else if dark(ui) {
         seq(ui, 0.2 + percent / 100.0)
+    } else {
+        let t = (percent / 85.0).clamp(0.0, 1.0);
+        super::lerp(
+            Color32::from_rgb(214, 168, 84),
+            Color32::from_rgb(133, 86, 15),
+            t,
+        )
     }
 }
 

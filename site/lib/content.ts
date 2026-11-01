@@ -294,6 +294,6 @@ export const GUI_SCREENS: { section: string; items: GuiTab[] }[] = [
   },
   {
     section: "App",
-    items: [{ name: "Settings", id: "settings", does: "Theme, interface size, tray; telemetry stays off" }],
+    items: [{ name: "Settings", id: "settings", does: "Theme, interface size, power limit, tray; telemetry stays off" }],
   },
 ];

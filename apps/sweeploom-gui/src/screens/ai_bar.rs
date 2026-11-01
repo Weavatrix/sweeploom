@@ -54,7 +54,7 @@ pub(super) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         {
             app.go(crate::nav::Dest::ProjectOutput);
         }
-        crate::disk_actions::toolbar(app, ui, &paths);
+        crate::disk_actions::toolbar(app, ui, &paths, true);
     });
     widgets::action_note(ui, app.action_message.as_deref());
 }

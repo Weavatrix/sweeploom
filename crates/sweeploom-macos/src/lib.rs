@@ -12,6 +12,8 @@
 //!   resource open and stops access when dropped.
 //! - [`move_to_trash`] and [`reveal_in_finder`]: `NSFileManager` and
 //!   `NSWorkspace`, which work for user-granted items inside the sandbox.
+//! - [`app_icon_png`]: the file's icon as PNG, for process rows. A missing
+//!   icon or a sandbox that cannot read the bundle returns `None`.
 //!
 //! Other platforms compile the same API and get [`Error::Unsupported`].
 
@@ -155,6 +157,19 @@ pub fn reveal_in_finder(paths: &[PathBuf]) -> Result<()> {
         return Ok(());
     }
     imp::reveal_in_finder(paths)
+}
+
+/// Icon for a file or `.app` bundle, as PNG bytes. `None` when the system has
+/// no image. Call from the UI thread; the result is safe to cache.
+#[must_use]
+pub fn app_icon_png(path: &Path) -> Option<Vec<u8>> {
+    imp::app_icon_png(path)
+}
+
+/// Path of the application registered for `bundle_id`, when Launch Services knows it.
+#[must_use]
+pub fn app_bundle_path(bundle_id: &str) -> Option<PathBuf> {
+    imp::app_bundle_path(bundle_id)
 }
 
 #[cfg(test)]

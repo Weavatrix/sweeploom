@@ -221,6 +221,19 @@ impl InventoryReport {
             .or_else(|| self.folder_bytes(path))
     }
 
+    /// Disk bytes already stored for `path`. Does not touch the filesystem.
+    ///
+    /// The UI thread uses this while a review is streaming. [`Self::folder_disk_bytes`]
+    /// still canonicalizes, which stalls clicks when hundreds of rows arrive at once.
+    #[must_use]
+    pub fn stored_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.project_disk_bytes
+            .iter()
+            .find(|(item, _)| item == path)
+            .map(|(_, bytes)| *bytes)
+            .or_else(|| find_node(&self.tree, path).map(DirectoryNode::disk_bytes))
+    }
+
     /// Source / artifact heat for a discovered project directory.
     #[must_use]
     pub fn project_heat(&self, project: &Path, now: SystemTime) -> (ActivityState, ActivityState) {

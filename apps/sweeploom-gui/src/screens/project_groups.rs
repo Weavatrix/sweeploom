@@ -38,7 +38,11 @@ pub(crate) fn table_lines(
     sort: Sort,
 ) -> Vec<Line> {
     if group == ProjectGroup::None {
-        return (0..cards.len()).map(Line::Project).collect();
+        let mut lines = Vec::new();
+        for index in 0..cards.len() {
+            push_project(&mut lines, cards, index);
+        }
+        return lines;
     }
     let mut buckets: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (index, card) in cards.iter().enumerate() {
@@ -68,6 +72,11 @@ pub(crate) fn table_lines(
     });
     let mut lines = Vec::new();
     for (key, indexes, title, bytes) in groups {
+        // A parent directory of one project is not itself a project row.
+        if group == ProjectGroup::Parent && indexes.len() == 1 {
+            push_project(&mut lines, cards, indexes[0]);
+            continue;
+        }
         let expanded = !collapsed.contains(&key);
         lines.push(Line::Group {
             count: indexes.len(),
@@ -77,10 +86,26 @@ pub(crate) fn table_lines(
             expanded,
         });
         if expanded {
-            lines.extend(indexes.into_iter().map(Line::Project));
+            for index in indexes {
+                push_project(&mut lines, cards, index);
+            }
         }
     }
     lines
+}
+
+fn push_project(lines: &mut Vec<Line>, cards: &[ProjectCard], index: usize) {
+    lines.push(Line::Project(index));
+    let count = cards
+        .get(index)
+        .map(|card| card.generated.len())
+        .unwrap_or(0);
+    for bit in 0..count {
+        lines.push(Line::Artifact {
+            project: index,
+            bit,
+        });
+    }
 }
 
 fn group_title(cards: &[ProjectCard], group: ProjectGroup, key: &str, indexes: &[usize]) -> String {

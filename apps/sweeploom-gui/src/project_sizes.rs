@@ -107,6 +107,7 @@ impl ProjectSizes {
     pub(crate) fn poll(
         &mut self,
         paths: &[PathBuf],
+        batch: usize,
         ctx: &eframe::egui::Context,
         history: &mut crate::scan_history::ScanHistory,
     ) {
@@ -136,7 +137,7 @@ impl ProjectSizes {
         let paths: Vec<_> = paths
             .iter()
             .filter(|path| !self.fresh.contains(*path) && !self.recent.contains(*path))
-            .take(8)
+            .take(batch)
             .cloned()
             .collect();
         if paths.is_empty() {
@@ -194,7 +195,7 @@ mod tests {
         drop(tx);
         sizes.invalidate();
         let mut history = history("inflight");
-        sizes.poll(&[], &eframe::egui::Context::default(), &mut history);
+        sizes.poll(&[], 8, &eframe::egui::Context::default(), &mut history);
         assert!(sizes.get(&path).is_none());
         assert!(sizes.worker.is_none());
         assert!(!sizes.discard_worker);
@@ -216,7 +217,7 @@ mod tests {
         drop(tx);
         let mut history = history("kept");
         let ctx = eframe::egui::Context::default();
-        sizes.poll(&[], &ctx, &mut history);
+        sizes.poll(&[], 8, &ctx, &mut history);
         assert!(!sizes.is_cached(&path));
         sizes.invalidate();
         assert_eq!(sizes.get(&path).unwrap().as_ref().unwrap().bytes, 4096);

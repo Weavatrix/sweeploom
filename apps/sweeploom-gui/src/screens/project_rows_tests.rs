@@ -14,6 +14,7 @@ fn card(path: &str, bytes: u64, kind: &'static str) -> ProjectCard {
         folder: cluster_title(parent),
         folder_key,
         path,
+        generated: Vec::new(),
         bytes: Some(sweeploom_storage::DiskUsage {
             bytes,
             logical_bytes: bytes,
@@ -33,6 +34,7 @@ fn keys(lines: &[Line]) -> Vec<String> {
         .map(|line| match line {
             Line::Group { key, .. } => format!("g:{key}"),
             Line::Project(index) => format!("p:{index}"),
+            Line::Artifact { project, bit } => format!("a:{project}:{bit}"),
         })
         .collect()
 }
@@ -72,7 +74,7 @@ fn kind_groups_hide_collapsed_projects() {
 }
 
 #[test]
-fn folder_groups_use_the_parent_name() {
+fn a_single_project_is_not_wrapped_in_its_parent_folder() {
     let cards = [card("src/one", 1, "Node"), card("lib/two", 2, "Node")];
     let lines = table_lines(
         &cards,
@@ -83,7 +85,54 @@ fn folder_groups_use_the_parent_name() {
             desc: false,
         },
     );
-    assert_eq!(keys(&lines), ["g:lib", "p:1", "g:src", "p:0"]);
+    assert_eq!(keys(&lines), ["p:1", "p:0"]);
+}
+
+#[test]
+fn nested_projects_share_the_outer_project_and_a_lone_repo_does_not() {
+    let mut cards = [
+        card("dev/profi", 50, "Cargo"),
+        card("dev/profi/apps/web", 10, "Node"),
+        card("dev/nodvox", 20, "Node"),
+    ];
+    let repo = "dev/profi".to_string();
+    cards[0].folder_key = repo.clone();
+    cards[0].folder = "profi".into();
+    cards[1].folder_key = repo;
+    cards[1].folder = "profi".into();
+    cards[2].folder_key = "dev/nodvox".into();
+    cards[2].folder = "nodvox".into();
+    let lines = table_lines(
+        &cards,
+        ProjectGroup::Parent,
+        &HashSet::new(),
+        Sort {
+            col: Col::Name,
+            desc: false,
+        },
+    );
+    assert_eq!(keys(&lines), ["p:2", "g:dev/profi", "p:0", "p:1"]);
+}
+
+#[test]
+fn generated_output_is_a_row_under_its_project() {
+    let mut cards = [card("dev/app", 80, "Cargo")];
+    cards[0].generated = vec![super::project_facts::Bit {
+        path: PathBuf::from("dev/app/target"),
+        bytes: 40,
+        title: "full target".into(),
+    }];
+    cards[0].artifacts = "full target".into();
+    let lines = table_lines(
+        &cards,
+        ProjectGroup::None,
+        &HashSet::new(),
+        Sort {
+            col: Col::Name,
+            desc: false,
+        },
+    );
+    assert_eq!(keys(&lines), ["p:0", "a:0:0"]);
 }
 
 #[test]
@@ -98,7 +147,7 @@ fn folder_size_sort_uses_the_size_displayed_and_reverses_names() {
         &HashSet::new(),
         Sort::size_desc(),
     );
-    assert_eq!(keys(&lines), ["g:z", "p:1", "g:a", "p:0"]);
+    assert_eq!(keys(&lines), ["p:1", "p:0"]);
     let names = table_lines(
         &cards,
         ProjectGroup::Parent,
@@ -108,7 +157,7 @@ fn folder_size_sort_uses_the_size_displayed_and_reverses_names() {
             desc: true,
         },
     );
-    assert_eq!(keys(&names), ["g:z", "p:1", "g:a", "p:0"]);
+    assert_eq!(keys(&names), ["p:1", "p:0"]);
     let kinds = table_lines(
         &cards,
         ProjectGroup::Kind,

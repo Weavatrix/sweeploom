@@ -63,8 +63,13 @@ impl SweepLoomApp {
             self.leave_background(ctx);
             return false;
         }
-        if self.last_quiet.elapsed() >= Duration::from_secs(60) {
-            self.sampler.pump_quiet();
+        let wait = if self.tray.is_some() {
+            Duration::from_secs(3)
+        } else {
+            Duration::from_secs(60)
+        };
+        if self.last_quiet.elapsed() >= wait {
+            publish_meter(self);
             self.last_quiet = Instant::now();
         }
         ctx.request_repaint_after(if self.tray.is_some() {
@@ -74,6 +79,28 @@ impl SweepLoomApp {
         });
         true
     }
+}
+
+fn publish_meter(app: &mut crate::app::SweepLoomApp) {
+    let Some(sampler) = app.sampler.as_mut() else {
+        return;
+    };
+    let (cpu, memory) = if app.tray.is_some() {
+        sampler.quiet_meter()
+    } else {
+        sampler.pump_quiet();
+        return;
+    };
+    let title = meter_title(cpu, memory.used_bytes);
+    if let Some(handle) = &app.tray {
+        crate::tray::set_meter(handle, &title);
+    }
+}
+
+/// Menu-bar label: machine CPU share and RAM in use.
+#[must_use]
+pub(crate) fn meter_title(cpu: f32, used: u64) -> String {
+    format!("{cpu:.0}%  {}", crate::format::format_bytes(used))
 }
 
 /// Taskbar restore must wake the UI. Minimized(true) is not Visible(false).

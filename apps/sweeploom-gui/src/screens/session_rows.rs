@@ -1,6 +1,7 @@
 //! Sessions table grouping by app title. Does not merge process trees.
 
 use std::collections::{BTreeMap, HashSet};
+use std::path::PathBuf;
 
 use sweeploom_core::SessionKind;
 
@@ -35,6 +36,12 @@ pub struct SessionRow {
     pub status: String,
     /// Project folder name.
     pub project: String,
+    /// Largest member, or how many processes share the sum.
+    pub memory_hold: String,
+    /// Why the RSS figure is not unique RAM, with the largest members.
+    pub memory_tip: String,
+    /// Bundle or executable used for the system icon.
+    pub icon: Option<PathBuf>,
 }
 
 /// Flattened Sessions line.
@@ -66,6 +73,12 @@ pub enum Line {
         expanded: bool,
         /// Live-session indexes.
         members: Vec<usize>,
+        /// Largest process in the heaviest launch.
+        hold: String,
+        /// Why the summed RSS is not unique RAM.
+        tip: String,
+        /// System icon source.
+        icon: Option<PathBuf>,
     },
     /// One session. `nested` when it sits under a group.
     Session {
@@ -75,6 +88,8 @@ pub enum Line {
         nested: bool,
         /// App title.
         title: String,
+        /// System icon source.
+        icon: Option<PathBuf>,
     },
 }
 
@@ -114,18 +129,20 @@ fn push_bucket(
             index: rows[indexes[0]].index,
             nested: false,
             title: rows[indexes[0]].title.clone(),
+            icon: rows[indexes[0]].icon.clone(),
         });
         return;
     }
     let open = expanded.contains(key);
     let members: Vec<usize> = indexes.iter().map(|&i| rows[i].index).collect();
-    lines.push(roll_group(key, indexes, rows, open, members.clone()));
+    lines.push(roll_group(key, indexes, rows, open, members));
     if open {
         for &row_index in indexes {
             lines.push(Line::Session {
                 index: rows[row_index].index,
                 nested: true,
                 title: rows[row_index].title.clone(),
+                icon: rows[row_index].icon.clone(),
             });
         }
     }
@@ -138,6 +155,7 @@ fn roll_group(
     expanded: bool,
     members: Vec<usize>,
 ) -> Line {
+    let (hold, tip) = group_memory(indexes, rows);
     Line::Group {
         key: key.to_owned(),
         title: rows[indexes[0]].title.clone(),
@@ -151,7 +169,26 @@ fn roll_group(
         project: shared_project(indexes, rows),
         expanded,
         members,
+        hold,
+        tip,
+        icon: rows[indexes[0]].icon.clone(),
     }
+}
+
+fn group_memory(indexes: &[usize], rows: &[SessionRow]) -> (String, String) {
+    let Some(top) = indexes.iter().copied().max_by_key(|&index| rows[index].rss) else {
+        return (String::new(), String::new());
+    };
+    let row = &rows[top];
+    (
+        row.memory_hold.clone(),
+        format!(
+            "Sum of {} launches. Shared pages are counted in each process, so these rows can add up past RAM in use.\nHeaviest launch: {}\n{}",
+            indexes.len(),
+            row.title,
+            row.memory_tip
+        ),
+    )
 }
 
 fn sort_indexes(indexes: &mut [usize], rows: &[SessionRow], sort: Sort) {

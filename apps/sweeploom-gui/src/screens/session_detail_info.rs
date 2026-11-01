@@ -9,27 +9,28 @@ use crate::theme;
 use crate::widgets;
 
 use super::super::session_label;
+use super::super::session_lookup::ProcessIndex;
 use super::field;
 
-pub(super) fn draw_identity(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
-    let processes = app
-        .snapshot
-        .as_ref()
-        .map(|s| s.processes.as_slice())
-        .unwrap_or(&[]);
+pub(super) fn draw_identity(
+    app: &SweepLoomApp,
+    ui: &mut egui::Ui,
+    session: &LiveSession,
+    index: &ProcessIndex<'_>,
+) {
     let now = app
         .snapshot
         .as_ref()
         .map(|s| s.captured_at)
         .unwrap_or_else(std::time::SystemTime::now);
-    let presentation = session_label::row(0, session, processes, &app.node_versions, now);
-    if let Some(root) = session_label::root(session, processes) {
+    let presentation = session_label::row(0, session, index, &app.node_versions, now);
+    if let Some(root) = session_label::root(session, index) {
         ui.add_space(theme::XS);
         widgets::pair(
             ui,
             ("session-identity", session.id.0),
             widgets::panel_frame,
-            |ui| draw_origin(ui, session, root, processes),
+            |ui| draw_origin(ui, session, root, index),
             |ui| draw_assessment(app, ui, session, &presentation.status_detail, now),
         );
         egui::CollapsingHeader::new("Runtime, script & command")
@@ -73,7 +74,7 @@ fn draw_origin(
     ui: &mut egui::Ui,
     session: &LiveSession,
     root: &ProcessSnapshot,
-    processes: &[ProcessSnapshot],
+    index: &ProcessIndex<'_>,
 ) {
     widgets::panel_title(ui, "Launch & location");
     egui::Grid::new(("session-origin", session.id.0))
@@ -88,11 +89,7 @@ fn draw_origin(
                     .map(|p| p.display().to_string())
                     .unwrap_or_else(|| "Unavailable".into()),
             );
-            field(
-                ui,
-                "Launched by",
-                session_label::launch_chain(root, processes),
-            );
+            field(ui, "Launched by", session_label::launch_chain(root, index));
             if let Some(project) = &session.project {
                 field(ui, "Project", project.0.display().to_string());
             }
@@ -116,6 +113,7 @@ fn draw_assessment(
             session,
             now,
             app.current_project.as_ref(),
+            crate::widgets::logical_cores(ui.ctx()),
         ))
         .wrap(),
     );
@@ -132,6 +130,7 @@ fn assessment_reason(
     session: &LiveSession,
     now: std::time::SystemTime,
     current: Option<&sweeploom_core::ProjectId>,
+    logical_cores: usize,
 ) -> String {
     use sweeploom_core::SessionActivity;
     if session.safety.terminate_disabled {
@@ -142,8 +141,9 @@ fn assessment_reason(
     }
     if session.cpu_percent > 0.5 || session.disk.read_bytes > 0 || session.disk.write_bytes > 0 {
         return format!(
-            "Keep: current CPU {:.1}% or disk I/O indicates activity.",
-            session.cpu_percent
+            "Keep: current CPU {} ({}) or disk I/O indicates activity.",
+            crate::format::cpu_percent_label(session.cpu_percent, logical_cores),
+            crate::format::cpu_cores_label(session.cpu_percent, logical_cores)
         );
     }
     if session.activity == SessionActivity::NetworkActive {

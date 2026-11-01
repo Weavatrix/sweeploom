@@ -1,6 +1,4 @@
-//! Browser process trees, companion tabs, and the Later shelf.
-
-use std::time::{SystemTime, UNIX_EPOCH};
+//! Browser process trees, task-manager rows, and the Later shelf.
 
 use crate::app::SweepLoomApp;
 use crate::widgets::{self, page_title};
@@ -14,7 +12,7 @@ pub fn ui_browser(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
     page_title(
         ui,
         "Browser",
-        "Live browser processes, memory and CPU. Open a tree to inspect its helpers. Tabs and Later need the companion.",
+        "Process trees group a browser. Tabs is one process per row: the address when the OS has it, sockets, and close.",
     );
     let mut pane = app.browser.pane;
     if widgets::tabs(
@@ -33,11 +31,4 @@ pub fn ui_browser(app: &mut SweepLoomApp, ui: &mut eframe::egui::Ui) {
         BrowserPane::Tabs => browser_tabs::draw(app, ui),
         BrowserPane::Later => browser_later::draw(app, ui),
     }
-}
-
-pub(super) fn unix_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|item| u64::try_from(item.as_millis()).unwrap_or(0))
-        .unwrap_or(0)
 }

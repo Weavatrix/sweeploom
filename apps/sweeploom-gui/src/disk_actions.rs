@@ -37,7 +37,12 @@ pub(crate) fn can_clean(candidate: &Candidate) -> bool {
         )
 }
 
-pub(crate) fn menu(response: &egui::Response, path: &Path, action: &mut Option<PathAction>) {
+pub(crate) fn menu(
+    response: &egui::Response,
+    path: &Path,
+    action: &mut Option<PathAction>,
+    trash: bool,
+) {
     response.context_menu(|ui| {
         if ui.button("Show in Finder").clicked() {
             *action = Some(PathAction::Finder(path.into()));
@@ -47,26 +52,31 @@ pub(crate) fn menu(response: &egui::Response, path: &Path, action: &mut Option<P
             *action = Some(PathAction::Clean(path.into()));
             ui.close();
         }
-        if ui.button("Move to Trash…").clicked() {
+        if trash && ui.button("Move to Trash…").clicked() {
             *action = Some(PathAction::Trash(path.into()));
             ui.close();
         }
     });
 }
 
-pub(crate) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBuf]) {
+pub(crate) fn toolbar(app: &mut SweepLoomApp, ui: &mut egui::Ui, paths: &[PathBuf], trash: bool) {
     let ready = !paths.is_empty() && !app.disk_actions.busy() && app.apply_rx.is_none();
     let count = app.clean_candidates_for(paths).len();
     if widgets::button(ui, "Show in Finder", !paths.is_empty()).clicked() {
         app.reveal_paths(paths);
     }
+    let clean_hint = if trash {
+        "Select regenerable output. Inspect-only or blocked data can be inspected or explicitly moved to Trash."
+    } else {
+        "Select a project with regenerable output, such as target or node_modules."
+    };
     if widgets::danger_button(ui, "Clean generated…", ready && count > 0)
-        .on_disabled_hover_text("Select regenerable output. Inspect-only or blocked data can be inspected or explicitly moved to Trash.")
+        .on_disabled_hover_text(clean_hint)
         .clicked()
     {
         app.request_clean(app.clean_candidates_for(paths));
     }
-    if widgets::danger_button(ui, "Move to Trash…", ready).clicked() {
+    if trash && widgets::danger_button(ui, "Move to Trash…", ready).clicked() {
         app.request_trash(paths);
     }
     ui.add_space(crate::theme::XS);

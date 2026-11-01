@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, RichText};
 use sweeploom_core::LiveSession;
-use sweeploom_history::{fold_recent, summarize_cpu, summarize_rss};
+use sweeploom_history::{summarize_cpu, summarize_rss};
 
 use crate::app::SweepLoomApp;
 use crate::format::format_bytes;
@@ -32,6 +32,7 @@ pub fn draw(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
                         snapshot.memory.used_bytes,
                         snapshot.memory.total_bytes,
                         snapshot.cpu.usage_percent,
+                        cores.cores.len(),
                     ));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         crate::widgets::caption(
@@ -108,22 +109,26 @@ fn host_memory(
 }
 
 fn draw_history(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
-    let series: Vec<_> = session
-        .processes
-        .iter()
-        .filter_map(|key| app.history.get(*key).map(|hist| hist.fast.chrono()))
-        .collect();
-    if series.len() != session.processes.len() {
+    let mut rings = Vec::with_capacity(session.processes.len());
+    for key in &session.processes {
+        if let Some(history) = app.history.get(*key) {
+            rings.push(&history.fast);
+        }
+    }
+    if rings.len() != session.processes.len() {
         ui.label(
             RichText::new(format!(
                 "History incomplete: {} of {} processes tracked. Live totals are shown in the table.",
-                series.len(), session.processes.len()
-            )).size(12.5).color(theme::muted(ui)),
+                rings.len(),
+                session.processes.len()
+            ))
+            .size(12.5)
+            .color(theme::muted(ui)),
         );
         ui.add_space(theme::SM);
         return;
     }
-    let folded = fold_recent(&series, 40);
+    let folded = sweeploom_history::fold_rings(&rings, 40);
     let Some(last) = folded.last() else {
         ui.label(
             RichText::new("Collecting CPU and memory history…").color(crate::theme::muted(ui)),
@@ -132,6 +137,7 @@ fn draw_history(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
     };
     let rss = summarize_rss(&folded);
     let cpu = summarize_cpu(&folded, &[], last.at_unix_ms);
+    let logical_cores = crate::widgets::logical_cores(ui.ctx());
     crate::widgets::pair(
         ui,
         ("session-trends", session.id.0),
@@ -140,14 +146,21 @@ fn draw_history(app: &SweepLoomApp, ui: &mut egui::Ui, session: &LiveSession) {
             trend(
                 ui,
                 "CPU",
-                &format!("peak {:.1}%", cpu.peak),
+                &format!(
+                    "peak {}",
+                    crate::format::cpu_percent_label(cpu.peak, logical_cores)
+                ),
                 &folded,
                 |item| item.cpu_percent,
                 theme::series(ui, 0),
             );
             crate::widgets::caption(
                 ui,
-                format!("5m avg {} · 1h avg {}", avg_label(cpu.avg_5m), avg_label(cpu.avg_1h)),
+                format!(
+                    "5m avg {} · 1h avg {}",
+                    avg_label(cpu.avg_5m, logical_cores),
+                    avg_label(cpu.avg_1h, logical_cores)
+                ),
             )
             .on_hover_text("An average stays unavailable until enough activity has been observed. Missing history is not zero usage.");
         },
@@ -198,9 +211,9 @@ fn trend(
     ui.add_space(theme::XS);
 }
 
-fn avg_label(value: Option<f32>) -> String {
+fn avg_label(value: Option<f32>, logical_cores: usize) -> String {
     value
-        .map(|cpu| format!("{cpu:.1}%"))
+        .map(|cpu| crate::format::cpu_percent_label(cpu, logical_cores))
         .unwrap_or_else(|| "Not enough history".into())
 }
 

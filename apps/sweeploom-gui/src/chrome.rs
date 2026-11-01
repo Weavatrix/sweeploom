@@ -13,6 +13,9 @@ use crate::widgets;
 #[path = "shots.rs"]
 pub(crate) mod shots;
 
+#[path = "chrome_paint.rs"]
+mod paint;
+
 pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
     #[cfg(debug_assertions)]
     shots::drive(ctx, app);
@@ -20,13 +23,15 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
         widgets::cpu_cores::record(ctx, snapshot);
     }
     restore_if_tiny(ctx);
+    let dark = ctx.style().visuals.dark_mode;
+    let hairline = paint::rail_stroke(dark);
     egui::TopBottomPanel::top("header")
         .exact_height(52.0)
         .frame(
             egui::Frame::new()
                 .fill(theme::chrome())
                 .inner_margin(Margin::symmetric(16, 8))
-                .stroke(Stroke::NONE),
+                .stroke(hairline),
         )
         .show(ctx, |ui| {
             ui.horizontal_centered(|ui| {
@@ -36,7 +41,7 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
                     RichText::new("SweepLoom")
                         .size(17.0)
                         .strong()
-                        .color(Color32::from_rgb(244, 246, 248)),
+                        .color(paint::title_color(dark)),
                 );
                 ui.add_space(4.0);
                 if !crate::edition::STORE {
@@ -58,7 +63,8 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
         .frame(
             egui::Frame::new()
                 .fill(theme::chrome())
-                .inner_margin(Margin::symmetric(12, 8)),
+                .inner_margin(Margin::symmetric(12, 8))
+                .stroke(hairline),
         )
         .show(ctx, |ui| {
             draw_nav(ui, app);
@@ -92,14 +98,31 @@ pub fn draw(ctx: &egui::Context, app: &mut SweepLoomApp) {
 }
 
 fn header_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
+    let dark = ui.visuals().dark_mode;
     let (text, color, busy) = if app.apply_rx.is_some() {
-        ("Cleaning up", Color32::from_rgb(240, 196, 110), true)
+        (
+            "Cleaning up",
+            paint::status_color(dark, [133, 86, 15], [240, 196, 110]),
+            true,
+        )
     } else if app.scanning {
-        ("Scanning", Color32::from_rgb(120, 220, 160), true)
+        (
+            "Scanning",
+            paint::status_color(dark, [29, 107, 71], [120, 220, 160]),
+            true,
+        )
     } else if app.observation_gap() {
-        ("Observation gap", Color32::from_rgb(250, 150, 120), false)
+        (
+            "Observation gap",
+            paint::status_color(dark, [166, 61, 39], [250, 150, 120]),
+            false,
+        )
     } else {
-        ("Live", Color32::from_rgb(120, 220, 160), false)
+        (
+            "Live",
+            paint::status_color(dark, [29, 107, 71], [120, 220, 160]),
+            false,
+        )
     };
     let galley =
         ui.painter()
@@ -130,7 +153,11 @@ fn header_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
         galley,
         color,
     );
-    let tip = format!("Theme: {}", app.prefs.theme.label());
+    let tip = format!(
+        "Theme: {} · Power: {}",
+        app.prefs.theme.label(),
+        app.prefs.power.label()
+    );
     response.on_hover_text(tip);
     if busy {
         ui.ctx()
@@ -139,21 +166,15 @@ fn header_status(ui: &mut egui::Ui, app: &SweepLoomApp) {
 }
 
 fn draw_nav(ui: &mut egui::Ui, app: &mut SweepLoomApp) {
+    ui.spacing_mut().item_spacing.y = 2.0;
     let mut last_section = "";
     for nav in Nav::ALL.into_iter().filter(|nav| nav.visible()) {
         if nav.section() != last_section {
+            let first = last_section.is_empty();
             last_section = nav.section();
-            ui.add_space(theme::LG);
-            ui.horizontal(|ui| {
-                ui.add_space(10.0);
-                ui.label(
-                    RichText::new(last_section)
-                        .size(10.5)
-                        .strong()
-                        .color(Color32::from_rgb(112, 118, 130)),
-                );
-            });
-            ui.add_space(2.0);
+            ui.add_space(if first { 6.0 } else { 14.0 });
+            paint::section_label(ui, last_section);
+            ui.add_space(4.0);
         }
         nav_button(ui, app, nav);
     }
@@ -169,48 +190,31 @@ fn nav_button(ui: &mut egui::Ui, app: &mut SweepLoomApp, nav: Nav) {
     let h = ui
         .ctx()
         .animate_bool_with_time(id.with("hover"), hovered, 0.1);
+    let (hover_fill, selected_fill, icon, label) =
+        paint::nav_paint(ui.visuals().dark_mode, selected);
     let fill = theme::lerp(
-        theme::lerp(Color32::TRANSPARENT, Color32::from_rgb(28, 31, 38), h),
-        Color32::from_rgb(36, 40, 48),
+        theme::lerp(Color32::TRANSPARENT, hover_fill, h),
+        selected_fill,
         t,
     );
-    let icon = if selected {
-        theme::accent_soft()
-    } else {
-        Color32::from_rgb(152, 158, 168)
-    };
-    let label = if selected {
-        Color32::from_rgb(244, 246, 248)
-    } else {
-        Color32::from_rgb(188, 194, 204)
-    };
     let inner = egui::Frame::new()
         .fill(fill)
-        .corner_radius(8)
-        .inner_margin(Margin::symmetric(10, 6))
+        .corner_radius(6)
+        .inner_margin(Margin::symmetric(12, 7))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
                 icons::show(ui, nav.glyph(), 15.0, icon);
-                ui.add(
-                    egui::Label::new(RichText::new(nav.label()).size(14.0).color(label).strong())
-                        .selectable(false),
-                );
+                let mut text = RichText::new(nav.label()).size(13.5).color(label);
+                if selected {
+                    text = text.strong();
+                }
+                ui.add(egui::Label::new(text).selectable(false));
             });
         });
     let response = widgets::pointer(ui.interact(inner.response.rect, id, egui::Sense::click()));
-    if selected {
-        let rect = response.rect;
-        ui.painter().rect_filled(
-            egui::Rect::from_min_size(
-                rect.left_top() + egui::vec2(0.0, 6.0),
-                egui::vec2(3.0, (rect.height() - 12.0).max(8.0)),
-            ),
-            2.0,
-            theme::accent(),
-        );
-    }
+    paint::nav_mark(ui, response.rect, t);
     if response.clicked() {
         app.nav = nav;
     }
@@ -221,10 +225,10 @@ fn draw_page(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         Nav::Overview => screens::ui_overview(app, ui),
         Nav::Sessions => screens::ui_sessions(app, ui),
         Nav::History => screens::ui_history(app, ui),
-        Nav::Cleanup => crate::native_cleanup::ui(app, ui),
-        Nav::Projects => screens::ui_projects(app, ui),
+        Nav::Cleanup | Nav::Projects => crate::native_cleanup::ui(app, ui),
         Nav::Explorer => screens::ui_storage(app, ui),
         Nav::Browser => screens::ui_browser(app, ui),
+        Nav::Network => screens::ui_network(app, ui),
         Nav::Ai => screens::ui_ai(app, ui),
         Nav::Settings => screens::ui_settings(app, ui),
     }

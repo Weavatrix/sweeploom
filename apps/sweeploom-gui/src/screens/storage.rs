@@ -8,6 +8,7 @@ use crate::format::format_bytes;
 use crate::sort::{Col, header_cell};
 use crate::widgets::{page_title, table_scroll_height};
 
+use super::disk_map;
 use super::explorer_rows::{self, Line};
 
 #[path = "storage_header.rs"]
@@ -21,6 +22,24 @@ pub fn ui_storage(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
     );
     header::header(app, ui);
     crate::folder_access_ui::onboarding(app, ui);
+    let map = disk_map::toggle(ui);
+    if map {
+        if let Some(path) = disk_map::pick(ui, &app.volumes, &app.scan_root) {
+            app.scan_root = path;
+        }
+        match app.inventory.as_ref() {
+            Some(report) => {
+                let volume = disk_map::volume_of(&report.root, &app.volumes);
+                disk_map::show(ui, &report.tree, volume);
+            }
+            None => {
+                ui.label(
+                    "Pick a volume, then Scan. The map draws that walk. It does not start one on its own.",
+                );
+            }
+        }
+        return;
+    }
     if app.inventory.is_some() {
         folder_table(app, ui);
     } else if app.scan_rx.is_none() {
@@ -55,6 +74,7 @@ fn folder_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         .column(Column::exact(110.0).clip(true))
         .column(Column::exact(100.0).clip(true))
         .column(Column::exact(120.0).clip(true))
+        .column(Column::exact(108.0).clip(true))
         .column(Column::exact(72.0).clip(true))
         .header(30.0, |mut header| {
             header.col(|ui| {
@@ -76,6 +96,9 @@ fn folder_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 ui.strong("Change");
             });
             header.col(|ui| header_cell(ui, &mut sort, Col::Status, "Category"));
+            header.col(|ui| {
+                ui.strong("Git").on_hover_text("Ignored matches .gitignore and can be deleted. Not in Git, Untracked, and Git repo need a second look.");
+            });
             header.col(|ui| header_cell(ui, &mut sort, Col::Procs, "Files"));
         })
         .body(|body| {
@@ -105,7 +128,7 @@ fn folder_table(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                 } else {
                     selection.remove(&line.path);
                 }
-                crate::disk_actions::menu(&row.response(), &line.path, &mut action);
+                crate::disk_actions::menu(&row.response(), &line.path, &mut action, true);
             });
         });
     app.explorer_sort = sort;
@@ -139,6 +162,7 @@ fn fill_line(
     let glyph = category_glyph(line.category);
     let open = line.expanded;
     let can_open = line.has_children;
+    let hover = name_hover(&name, &line.path);
     let mut disclosed = false;
     let mut clicked = false;
     let mut double = false;
@@ -160,7 +184,7 @@ fn fill_line(
                     .truncate()
                     .sense(egui::Sense::click()),
             )
-            .on_hover_text(line.path.display().to_string());
+            .on_hover_text(hover);
         clicked = response.clicked();
         double = response.double_clicked();
     });
@@ -188,6 +212,16 @@ fn fill_line(
         ui.label(category);
     });
     row.col(|ui| {
+        let mark = sweeploom_dev::git_mark(&line.path, !line.is_file);
+        let mut text = RichText::new(mark.label());
+        if mark.cautious() {
+            text = text.color(crate::theme::accent());
+        } else if mark == sweeploom_dev::GitMark::Ignored {
+            text = text.color(crate::theme::ok());
+        }
+        ui.label(text).on_hover_text(mark.tip());
+    });
+    row.col(|ui| {
         ui.label(files);
     });
     (disclosed, clicked, double)
@@ -195,4 +229,12 @@ fn fill_line(
 
 fn category_glyph(_category: sweeploom_storage::PathCategory) -> crate::icons::Glyph {
     crate::icons::Glyph::Explorer
+}
+
+fn name_hover(name: &str, path: &std::path::Path) -> String {
+    let shown = path.display().to_string();
+    match path.file_name().and_then(|file| file.to_str()) {
+        Some(file) if file != name => format!("{name}\n{shown}"),
+        _ => shown,
+    }
 }

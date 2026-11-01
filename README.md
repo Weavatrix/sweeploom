@@ -135,7 +135,7 @@ Windows and macOS.
 
 Everything in this README is the **full edition**: free, MPL-2.0, built
 from source. A sandboxed **Mac App Store edition** of the desktop app
-(USD 1.99) is coming soon; it is in TestFlight testing and not on sale
+(USD 2.99, paid once) is coming soon; it is in TestFlight testing and not on sale
 yet. It works only in folders you grant, makes no network connections,
 starts no other programs, and leaves out Sessions, Docker, simulators,
 the browser companion, Ollama, and the CLI and MCP server. Apple's EULA

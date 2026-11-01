@@ -66,7 +66,9 @@ pub fn draw(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
                         ui.label(format_bytes(process.rss_bytes));
                     });
                     row.col(|ui| {
-                        ui.label(format!("{:.1}%", process.cpu_percent));
+                        let cores = crate::widgets::logical_cores(ui.ctx());
+                        ui.label(crate::format::cpu_percent_label(process.cpu_percent, cores))
+                            .on_hover_text(crate::format::cpu_hover(process.cpu_percent, cores));
                     });
                     row.col(|ui| {
                         ui.add(egui::Label::new(process.command.join(" ")).truncate());

@@ -30,6 +30,20 @@ pub enum ProcessSafetyClass {
     Unknown,
 }
 
+/// One established peer of a process.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct NetPeer {
+    /// The other side connected to a port this process is listening on.
+    pub inbound: bool,
+    /// Hostname when lookup has succeeded, otherwise the address.
+    pub host: String,
+    /// Address as printed by the socket, without the port.
+    pub address: String,
+    /// Service port. Local listen port when inbound, remote port otherwise.
+    pub port: u16,
+}
+
 /// Best-effort network counters for one process.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -46,6 +60,9 @@ pub struct NetworkSnapshot {
     pub listening_ports: Vec<u16>,
     /// Established remote endpoints as `host:port` (already redacted).
     pub remotes: Vec<String>,
+    /// Established peers, with direction. Empty when connections were not read.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub peers: Vec<NetPeer>,
 }
 
 /// One sampled process.

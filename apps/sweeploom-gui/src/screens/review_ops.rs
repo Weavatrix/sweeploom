@@ -8,6 +8,7 @@ impl SweepLoomApp {
     /// Discovery walks generated trees and must not run on the UI thread. Rows
     /// and project sizes already shown stay until fresh values replace them.
     pub fn rebuild_review(&mut self) {
+        self.review_started = true;
         if self.scanning {
             return;
         }

@@ -9,9 +9,11 @@ mod crash_log;
 mod disk_actions;
 mod disk_history;
 mod edition;
+mod file_icon;
 mod folder_access;
 mod folder_access_ui;
 mod format;
+mod icon_path;
 mod icons;
 #[cfg(feature = "mas")]
 mod iconset;

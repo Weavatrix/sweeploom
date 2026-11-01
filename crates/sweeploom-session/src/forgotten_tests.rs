@@ -1,7 +1,7 @@
 use super::*;
 use sweeploom_core::{
-    SessionDiskUsage, SessionId, SessionKind, SessionNetworkUsage, SessionRecommendation,
-    SessionSafety,
+    SessionActivity, SessionDiskUsage, SessionId, SessionKind, SessionNetworkUsage,
+    SessionRecommendation, SessionSafety,
 };
 
 fn session(rss: u64, kind: SessionKind) -> LiveSession {
@@ -83,6 +83,27 @@ fn unknown_idle_claude_is_keep() {
     let mut value = session(2_000_000_000, SessionKind::ClaudeCode);
     value.observed_last_activity = None;
     let scored = score_session(&value, now, None);
+    assert_eq!(scored.recommendation.recommendation, Recommendation::Keep);
+}
+
+#[test]
+fn a_fraction_of_one_core_is_active_not_high_cpu() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(60);
+    let mut value = session(200_000_000, SessionKind::GenericApp);
+    value.cpu_percent = 19.9;
+    value.observed_last_activity = Some(now);
+    let scored = score_session(&value, now, None);
+    assert_eq!(scored.activity, SessionActivity::Active);
+}
+
+#[test]
+fn more_than_one_core_is_high_cpu() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(60);
+    let mut value = session(200_000_000, SessionKind::GenericApp);
+    value.cpu_percent = 750.5;
+    value.observed_last_activity = Some(now);
+    let scored = score_session(&value, now, None);
+    assert_eq!(scored.activity, SessionActivity::RunawayCpu);
     assert_eq!(scored.recommendation.recommendation, Recommendation::Keep);
 }
 

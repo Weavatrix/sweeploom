@@ -28,6 +28,14 @@ pub fn enrich_network(processes: &mut [sweeploom_core::ProcessSnapshot]) -> Netw
             byte_rates: false,
         };
     }
+    #[cfg(target_os = "macos")]
+    if !macos::ready() {
+        let _ = macos::load();
+        return NetworkCapability {
+            connections: false,
+            byte_rates: false,
+        };
+    }
     let table = load_pid_endpoints();
     let bytes = load_pid_bytes();
     let byte_rates = bytes.is_some();
@@ -54,7 +62,7 @@ pub fn current_capability() -> NetworkCapability {
 }
 
 fn connections_supported() -> bool {
-    cfg!(any(target_os = "linux", windows))
+    cfg!(any(target_os = "linux", windows, target_os = "macos"))
 }
 
 fn snapshot_from(
@@ -77,6 +85,7 @@ fn snapshot_from(
             .iter()
             .filter_map(|item| item.remote.clone())
             .collect(),
+        peers: peers::attach(endpoints),
     }
 }
 
@@ -89,7 +98,11 @@ fn load_pid_endpoints() -> HashMap<u32, Vec<Endpoint>> {
     {
         windows::load()
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(target_os = "macos")]
+    {
+        macos::load()
+    }
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     {
         HashMap::new()
     }
@@ -121,6 +134,13 @@ mod windows_estats;
 #[cfg(target_os = "linux")]
 mod linux;
 
+#[cfg(target_os = "macos")]
+mod macos;
+
+mod names;
+mod nets;
+mod peers;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,9 +149,8 @@ mod tests {
     fn capability_is_explicit() {
         let capability = current_capability();
         assert!(!capability.byte_rates);
-        if !cfg!(any(target_os = "linux", windows)) {
-            assert!(!capability.connections);
-        }
+        let live = cfg!(any(target_os = "linux", windows, target_os = "macos"));
+        assert_eq!(capability.connections, live);
     }
 
     #[test]

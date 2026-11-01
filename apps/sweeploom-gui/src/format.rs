@@ -84,6 +84,86 @@ pub fn ago(now_ms: u64, at_ms: u64) -> String {
     }
 }
 
+/// sysinfo CPU load. `100` means one logical core, summed across threads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CpuLoad {
+    /// Cores in use. `750` on the one-core scale is `7.5`.
+    pub cores_used: f32,
+    /// Share of the whole machine, when the logical core count is known.
+    pub machine_percent: Option<f32>,
+}
+
+/// Convert a one-core CPU sum into cores and a machine share.
+#[must_use]
+pub fn cpu_load(one_core_percent: f32, logical_cores: usize) -> CpuLoad {
+    let cores_used = one_core_percent.max(0.0) / 100.0;
+    let machine_percent = (logical_cores > 0).then(|| cores_used / logical_cores as f32 * 100.0);
+    CpuLoad {
+        cores_used,
+        machine_percent,
+    }
+}
+
+/// Table and tile text. A known core count becomes a share of the machine.
+#[must_use]
+pub fn cpu_percent_label(one_core_percent: f32, logical_cores: usize) -> String {
+    match cpu_load(one_core_percent, logical_cores).machine_percent {
+        Some(machine) => format_machine_percent(machine),
+        None => format_cores(one_core_percent.max(0.0) / 100.0),
+    }
+}
+
+/// "7.5 of 16 cores", or "7.5 cores" before the core count is known.
+#[must_use]
+pub fn cpu_cores_label(one_core_percent: f32, logical_cores: usize) -> String {
+    let used = one_core_percent.max(0.0) / 100.0;
+    if logical_cores == 0 {
+        format_cores(used)
+    } else {
+        format!("{used:.1} of {logical_cores} cores")
+    }
+}
+
+/// Hover explanation for a CPU cell.
+#[must_use]
+pub fn cpu_hover(one_core_percent: f32, logical_cores: usize) -> String {
+    let used = one_core_percent.max(0.0) / 100.0;
+    if logical_cores == 0 {
+        format!("{used:.1} cores in use. The core count is still settling.")
+    } else {
+        format!(
+            "{used:.1} of {logical_cores} cores. The percent is this row's share of the whole machine."
+        )
+    }
+}
+
+/// True when the row is using a large share of the machine.
+#[must_use]
+pub fn cpu_is_hot(one_core_percent: f32, logical_cores: usize) -> bool {
+    match cpu_load(one_core_percent, logical_cores).machine_percent {
+        Some(machine) => machine >= 40.0,
+        None => one_core_percent >= 100.0,
+    }
+}
+
+fn format_machine_percent(value: f32) -> String {
+    if value < 0.05 {
+        "0%".to_owned()
+    } else if value >= 10.0 {
+        format!("{value:.0}%")
+    } else {
+        format!("{value:.1}%")
+    }
+}
+
+fn format_cores(cores: f32) -> String {
+    if cores >= 10.0 {
+        format!("{cores:.0} cores")
+    } else {
+        format!("{cores:.1} cores")
+    }
+}
+
 /// Home-relative path for compact captions.
 #[must_use]
 pub fn tilde(path: &Path, home: &Path) -> String {
@@ -142,6 +222,16 @@ mod tests {
             tilde(Path::new("/Users/a/.codex"), Path::new("/Users/a")),
             "~/.codex"
         );
+    }
+
+    #[test]
+    fn cpu_percent_is_a_share_of_the_machine() {
+        assert_eq!(cpu_percent_label(750.5, 16), "47%");
+        assert_eq!(cpu_percent_label(9.3, 16), "0.6%");
+        assert_eq!(cpu_percent_label(750.5, 0), "7.5 cores");
+        assert!(cpu_hover(750.5, 16).contains("7.5 of 16 cores"));
+        assert!(!cpu_is_hot(9.3, 16));
+        assert!(cpu_is_hot(750.5, 16));
     }
 
     #[test]

@@ -274,7 +274,7 @@ fn fill_item(
     row.col(|ui| {
         policy_pill(ui, policy);
     });
-    crate::disk_actions::menu(&row.response(), &candidate_path, action);
+    crate::disk_actions::menu(&row.response(), &candidate_path, action, true);
     if let Some(item) = offers
         .get_mut(offer)
         .and_then(|offer| offer.entries.get_mut(entry))

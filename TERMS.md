@@ -115,7 +115,7 @@ being tested through Apple's TestFlight; it is not on sale yet. The full
 edition stays free and open source, and you can still build it from
 source.
 
-**Buying it.** The planned price is USD 1.99. Purchases are handled by
+**Buying it.** The planned price is USD 2.99, paid once. Purchases are handled by
 Apple through the App Store, including payment; we do not receive your
 payment details.
 

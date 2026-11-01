@@ -107,14 +107,15 @@ fn push(series: &mut VecDeque<f32>, value: f32) {
 
 /// Record the latest snapshot. Call once per frame; duplicates are ignored.
 pub fn record(ctx: &egui::Context, snapshot: &ProcessSnapshotSet) {
-    ctx.data_mut(|data| {
-        data.get_temp_mut_or_default::<CoreHistory>(egui::Id::new(KEY))
-            .push(snapshot);
+    let count = ctx.data_mut(|data| {
+        let history = data.get_temp_mut_or_default::<CoreHistory>(egui::Id::new(KEY));
+        history.push(snapshot);
+        history.cores.len()
     });
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("sweeploom-cpu-count"), count));
 }
 
 /// Copy of the current history.
-#[must_use]
 pub fn history(ctx: &egui::Context) -> CoreHistory {
     ctx.data(|data| data.get_temp::<CoreHistory>(egui::Id::new(KEY)))
         .unwrap_or_default()

@@ -1,7 +1,5 @@
 //! Folder scans and Review rebuilds run off the UI thread.
-//!
-//! Results already on screen stay there while a rescan runs; each finished
-//! piece replaces only the rows it covers.
+//! The window folds only a slice of each result, so navigation stays live.
 
 #[path = "scan_merge.rs"]
 mod merge;
@@ -42,6 +40,8 @@ pub enum ScanMsg {
     Tree(InventoryReport),
     /// The folder walk finished, independently of the Review rebuild.
     Finished(Result<(), String>),
+    /// History samples already walked on the scan thread.
+    History(crate::scan_history::ExplorerFold),
 }
 
 /// Start a home/folder walk. The UI polls [`Receiver::try_recv`].
@@ -51,11 +51,16 @@ pub fn spawn(root: PathBuf) -> Receiver<ScanMsg> {
     thread::spawn(move || {
         let tick_tx = tx.clone();
         let outcome = catch_unwind(AssertUnwindSafe(|| {
-            let report = scan_inventory_with(&root, InventoryLimits::gui(), |tick| {
+            let report = scan_inventory_with(&root, InventoryLimits::gui(), |mut tick| {
+                // Drop the preview tree on this thread. The UI only needs counters.
+                tick.root = None;
                 let _ = tick_tx.send(ScanMsg::Progress(tick));
             })
             .map_err(|error| error.to_string())?;
+            let fold =
+                crate::scan_history::prepare_explorer(&report, crate::scan_history::now_ms());
             let _ = tick_tx.send(ScanMsg::Tree(report));
+            let _ = tick_tx.send(ScanMsg::History(fold));
             Ok(())
         }))
         .unwrap_or_else(|_| Err("scan panicked".to_owned()));
@@ -219,11 +224,19 @@ impl SweepLoomApp {
         self.ai_rx = Some(spawn_ai(self.locations.clone()));
     }
 
-    pub(crate) fn poll_disk(&mut self) {
+    /// `fast` keeps this frame short so a click can land while a scan is in flight.
+    pub(crate) fn poll_disk(&mut self, fast: bool) -> bool {
+        let (rows, samples) = if fast {
+            (48, 200)
+        } else {
+            (usize::MAX, usize::MAX)
+        };
         take_scan(self);
         merge::take_ai(self);
-        merge::take_rebuild(self);
+        let rows_left = merge::take_rebuild(self, rows);
         take_apply_job(self);
+        let history_left = self.scan_history.drain_explorer(samples);
+        rows_left || history_left
     }
 }
 
@@ -253,6 +266,7 @@ fn take_scan(app: &mut SweepLoomApp) {
                 latest_tick = None;
                 merge::apply_tree(app, report);
             }
+            ScanMsg::History(fold) => app.scan_history.queue_explorer(fold),
             ScanMsg::Finished(outcome) => {
                 latest_tick = None;
                 apply_finished(app, outcome);

@@ -83,12 +83,7 @@ fn collect(
         out.push(Line {
             depth,
             path: child.path.clone(),
-            name: child
-                .path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or(".")
-                .to_owned(),
+            name: row_name(&child.path),
             bytes: child.disk_bytes(),
             logical_bytes: child.logical_bytes,
             is_file: child.is_file,
@@ -101,6 +96,15 @@ fn collect(
             collect(child, depth + 1, sort, expanded, out);
         }
     }
+}
+
+fn row_name(path: &std::path::Path) -> String {
+    super::simulator::folder_label(path).unwrap_or_else(|| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(".")
+            .to_owned()
+    })
 }
 
 #[cfg(test)]
@@ -181,5 +185,33 @@ mod tests {
             )),
             ["Zulu", "Alpha"]
         );
+    }
+
+    #[test]
+    fn simulator_udid_row_uses_the_device_plist_name() {
+        let root =
+            std::env::temp_dir().join(format!("sweeploom-explorer-sim-{}", std::process::id()));
+        let dir = root
+            .join("CoreSimulator")
+            .join("Devices")
+            .join("F5EDECC1-9AA3-40BC-9A04-04F8D637236C");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("device.plist"),
+            "<dict><key>name</key><string>Shots Duo</string><key>runtime</key><string>com.apple.CoreSimulator.SimRuntime.iOS-27-1</string></dict>",
+        )
+        .unwrap();
+        let mut device = node("ignored", 10, vec![]);
+        device.path = dir;
+        let mut devices = node("Devices", 10, vec![device]);
+        devices.path = root.join("CoreSimulator").join("Devices");
+        let lines = visible_lines(&devices, Sort::size_desc(), &HashSet::new());
+        assert_eq!(names(&lines), ["Shots Duo · iOS 27.1"]);
+        assert!(
+            lines[0]
+                .path
+                .ends_with("F5EDECC1-9AA3-40BC-9A04-04F8D637236C")
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
