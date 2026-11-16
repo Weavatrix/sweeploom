@@ -150,6 +150,21 @@ Tests: `cargo test -p sweeploom silent_asks_never_name_the_product`.
 | `explain_candidate` | `id` u64, `root?` string | no |
 | `list_browser` | none | no |
 | `apply_cleanup` | `confirm` bool, `root?`, `ids?` u64[] | **yes if confirm** |
+| `vault_items` | none | no |
+| `vault_token` | `name` string | **after a person approves** |
+| `vault_create_passkey` | `name`, `rp_id`, `user_name` strings | **after a person approves** |
+
+`vault_token` and `vault_create_passkey` do not take `confirm`. The call
+blocks until someone runs `sweeploom vault approve <id>` on this machine
+(`vault pending` lists ids). A locked vault returns `locked: true` from
+`vault_items` until `sweeploom vault unlock`. The token tool returns that
+one token. The passkey tool returns the public key only and does not
+register it with the site. There is no tool that returns a passkey
+private key. Pinning files and syncing them is a person, in the Vault screen
+or with `vault pin`, `vault sync`, and `vault watch`. There is no MCP tool
+that writes those files. The Vault screen copies a token to the clipboard for 30 seconds.
+The App Store app opens the vault with a passphrase and does not run a passkey sheet.
+The private key of a site passkey still stays in the vault.
 
 There is no `terminate`, no `park_file`, no `rewrite_agents`.
 

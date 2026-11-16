@@ -30,11 +30,13 @@ Usage:
   sweeploom bench
   sweeploom mcp [--list]
   sweeploom browser
+  sweeploom osv
   sweeploom companion-host
   sweeploom companion-install [--chromium-id ID from edge://extensions]
   sweeploom scan [path]
   sweeploom projects [path]
   sweeploom clean [path] [--apply]
+  sweeploom vault init|unlock|lock|put-token|items|pending|approve|deny|pin|sync|watch|bind-prf|unlock-prf
 ```
 
 Bare `sweeploom` does **not** sit on stdin waiting for JSON-RPC. That is

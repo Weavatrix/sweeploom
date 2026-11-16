@@ -1,0 +1,17 @@
+[package]
+name = "sweeploom-osv"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = true
+description = "Known vulnerabilities for named local packages, via the OSV API"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = { workspace = true }

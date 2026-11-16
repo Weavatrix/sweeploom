@@ -1,5 +1,6 @@
 //! One module per primary surface.
 
+mod advisories;
 mod ai;
 mod ai_rows;
 mod browser;
@@ -44,7 +45,10 @@ mod settings_about;
 #[path = "../cleanup_ios_session.rs"]
 mod simulator;
 mod storage;
+mod vault;
+mod vault_work;
 
+pub use advisories::ui_advisories;
 pub use ai::ui_ai;
 pub use ai_rows::AiGroup;
 pub use browser::ui_browser;
@@ -62,6 +66,8 @@ pub(crate) use session_board::SessionBoard;
 pub use sessions::ui_sessions;
 pub use settings::ui_settings;
 pub use storage::ui_storage;
+pub use vault::ui_vault;
+pub use vault_work::VaultScreen;
 
 #[cfg(test)]
 mod history_board_tests;

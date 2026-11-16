@@ -229,7 +229,9 @@ fn draw_page(app: &mut SweepLoomApp, ui: &mut egui::Ui) {
         Nav::Explorer => screens::ui_storage(app, ui),
         Nav::Browser => screens::ui_browser(app, ui),
         Nav::Network => screens::ui_network(app, ui),
+        Nav::Advisories => screens::ui_advisories(app, ui),
         Nav::Ai => screens::ui_ai(app, ui),
+        Nav::Vault => screens::ui_vault(app, ui),
         Nav::Settings => screens::ui_settings(app, ui),
     }
 }

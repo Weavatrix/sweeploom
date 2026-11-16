@@ -40,11 +40,14 @@ sweeploom-process = { workspace = true }
 sweeploom-session = { workspace = true }
 sweeploom-storage = { workspace = true }
 sweeploom-network = { workspace = true }
+sweeploom-osv = { workspace = true }
 sweeploom-dev = { workspace = true }
 sweeploom-exec = { workspace = true }
 sweeploom-general = { workspace = true }
 sweeploom-browser = { workspace = true }
 sweeploom-ai = { workspace = true }
+sweeploom-vault = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 mcport = { version = "0.6.1", optional = true }
+rpassword = "7.4.0"

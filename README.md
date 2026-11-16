@@ -82,6 +82,7 @@ sweeploom sessions
 sweeploom ai
 sweeploom bench
 sweeploom scan .
+sweeploom osv                    # known OSV advisories for named packages
 sweeploom clean .               # look first
 sweeploom clean . --apply       # then delete SAFE generated rows
 ```
@@ -161,9 +162,13 @@ Point any MCP host at the installed binary:
 claude mcp add -s user sweeploom -- sweeploom mcp
 ```
 
-Nine tools; eight are read-only, and `apply_cleanup` deletes only with
-`confirm: true` after the user agreed to the exact rows. There is no
-terminate tool. Per-host setup and the argument table:
+Twelve tools. Nine are read-only, and `apply_cleanup` deletes only with
+`confirm: true` after the user agreed to the exact rows. `vault_token`
+and `vault_create_passkey` block until a person on this machine approves;
+they do not take `confirm`. Pinned repo files sync from the Vault screen or the CLI,
+fast-forward, and stop if the two copies diverge. The same screen copies a token
+to the clipboard for 30 seconds. The App Store edition opens the vault with a passphrase. There is no terminate tool. Per-host setup
+and the argument table:
 [docs/MCP.md](docs/MCP.md). Copy-paste agent chats:
 [docs/MCP-CHATS.md](docs/MCP-CHATS.md). Codex plugin (MCP + skills):
 [docs/PLUGIN.md](docs/PLUGIN.md).

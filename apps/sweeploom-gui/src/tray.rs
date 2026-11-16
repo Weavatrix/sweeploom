@@ -37,6 +37,8 @@ fn command_from_id(id: &str) -> Option<TrayCommand> {
         "review" => TrayCommand::Open(Dest::ProjectOutput),
         "projects" => TrayCommand::Open(Dest::Projects),
         "network" => TrayCommand::Open(Dest::Screen(Nav::Network)),
+        "advisories" => TrayCommand::Open(Dest::Screen(Nav::Advisories)),
+        "vault" => TrayCommand::Open(Dest::Screen(Nav::Vault)),
         "browser" => TrayCommand::Open(Dest::Screen(Nav::Browser)),
         "ai" => TrayCommand::Open(Dest::Screen(Nav::Ai)),
         "explorer" => TrayCommand::Open(Dest::Screen(Nav::Explorer)),
@@ -127,12 +129,16 @@ mod native {
             append_item(menu, items, "sessions", "Sessions")?;
         }
         append_item(menu, items, "network", "Network")?;
+        if !crate::edition::STORE {
+            append_item(menu, items, "advisories", "Advisories")?;
+        }
         append_item(menu, items, "review", "Cleanup")?;
         append_item(menu, items, "projects", "Projects")?;
         if !crate::edition::STORE {
             append_item(menu, items, "browser", "Browser")?;
         }
         append_item(menu, items, "ai", "AI")?;
+        append_item(menu, items, "vault", "Vault")?;
         append_item(menu, items, "explorer", "Explorer")?;
         append_item(menu, items, "history", "History")?;
         append_sep(menu, seps)?;

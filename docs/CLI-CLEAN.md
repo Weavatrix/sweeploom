@@ -112,7 +112,7 @@ $ sweeploom mcp --help
 
 ```text
 sweeploom  SweepLoom
-io.github.Weavatrix/sweeploom  mcp_tools=9
+io.github.Weavatrix/sweeploom  mcp_tools=12
   list_sessions          read         cli=sessions mcp
   disk_inventory         read         cli=scan mcp
   list_projects          read         cli=projects mcp
@@ -123,6 +123,9 @@ io.github.Weavatrix/sweeploom  mcp_tools=9
   explain_candidate      read         mcp
   list_browser           read         cli=browser mcp
   apply_cleanup          mcp-confirm  mcp
+  vault_items            read         cli=vault mcp
+  vault_token            approve      cli=vault mcp
+  vault_create_passkey   approve      cli=vault mcp
   clean_apply            cli-write    cli=clean
   companion_install      cli-write    cli=companion-install
   companion_host         read         cli=companion-host

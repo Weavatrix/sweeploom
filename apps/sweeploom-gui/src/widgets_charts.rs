@@ -1,8 +1,19 @@
-//! Thin-mark charts: sparklines, meters and segmented breakdown bars.
+//! Thin-mark charts: sparklines, meters, breakdown bars, ranks, heatmaps and flows.
 
 use eframe::egui::{self, Color32, CornerRadius, RichText, Sense};
 
 use crate::theme;
+
+#[path = "widgets_heat.rs"]
+mod heat;
+#[path = "widgets_flow.rs"]
+mod flow;
+#[path = "widgets_rank.rs"]
+mod rank;
+
+pub use flow::{FlowLink, sankey};
+pub use heat::{HeatRow, heatmap};
+pub use rank::{Rank, rank_bars};
 
 /// Tiny observed series scaled to its own range. Does not invent missing samples.
 pub fn sparkline(ui: &mut egui::Ui, values: &[f32], size: egui::Vec2, color: Color32) {
@@ -193,4 +204,18 @@ pub fn breakdown(ui: &mut egui::Ui, title: &str, total: &str, segments: &[Segmen
         ui.add_space(theme::SM);
         legend(ui, segments);
     }
+}
+
+/// Card-level chart title. The aside sits on the right in muted type.
+pub fn chart_heading(ui: &mut egui::Ui, title: &str, aside: impl Into<String>) {
+    let aside = aside.into();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).size(15.5).strong());
+        if !aside.is_empty() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                super::caption(ui, aside);
+            });
+        }
+    });
+    ui.add_space(theme::MD);
 }

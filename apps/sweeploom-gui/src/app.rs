@@ -123,6 +123,10 @@ pub struct SweepLoomApp {
     pub(crate) review_after_scan: bool,
     pub(crate) apply_rx: Option<Receiver<(String, Receipt)>>,
     pub(crate) ai_rx: Option<Receiver<Result<Vec<AiOffer>, String>>>,
+    pub(crate) advisories: Option<sweeploom_osv::Report>,
+    pub(crate) advisory_error: Option<String>,
+    pub(crate) advisory_rx: Option<Receiver<Result<sweeploom_osv::Report, String>>>,
+    pub(crate) vault: crate::screens::VaultScreen,
 }
 
 impl SweepLoomApp {

@@ -16,7 +16,7 @@
   "interface": {
     "displayName": "SweepLoom",
     "shortDescription": "Reclaim a workstation without losing chat context",
-    "longDescription": "SweepLoom is a Weavatrix product. It maps disk, processes, projects, and AI stores locally, then deletes only reviewed SAFE generated rows. Live agents stay Keep. Apply through MCP requires confirm=true.",
+    "longDescription": "SweepLoom is a Weavatrix product. It maps disk, processes, projects, and AI stores locally, then deletes only reviewed SAFE generated rows. Live agents stay Keep. Apply through MCP requires confirm=true. A vault token or a new passkey waits until a person on this machine approves.",
     "developerName": "Weavatrix",
     "category": "Developer Tools",
     "capabilities": ["Read", "Write"],

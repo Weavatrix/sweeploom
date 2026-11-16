@@ -121,6 +121,10 @@ pub(super) fn build(b: Boot) -> SweepLoomApp {
         review_after_scan: false,
         apply_rx: None,
         ai_rx: None,
+        advisories: None,
+        advisory_error: None,
+        advisory_rx: None,
+        vault: crate::screens::VaultScreen::default(),
     }
 }
 

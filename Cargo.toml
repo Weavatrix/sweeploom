@@ -6,6 +6,7 @@ members = [
     "crates/sweeploom-process",
     "crates/sweeploom-session",
     "crates/sweeploom-network",
+    "crates/sweeploom-osv",
     "crates/sweeploom-storage",
     "crates/sweeploom-rules",
     "crates/sweeploom-exec",
@@ -15,6 +16,7 @@ members = [
     "crates/sweeploom-browser",
     "crates/sweeploom-history",
     "crates/sweeploom-macos",
+    "crates/sweeploom-vault",
     "crates/sweeploom-cli",
     "apps/sweeploom-gui",
 ]
@@ -35,6 +37,7 @@ sweeploom-platform = { path = "crates/sweeploom-platform", version = "0.1.0" }
 sweeploom-process = { path = "crates/sweeploom-process", version = "0.1.0" }
 sweeploom-session = { path = "crates/sweeploom-session", version = "0.1.0" }
 sweeploom-network = { path = "crates/sweeploom-network", version = "0.1.0" }
+sweeploom-osv = { path = "crates/sweeploom-osv", version = "0.1.0" }
 sweeploom-storage = { path = "crates/sweeploom-storage", version = "0.1.0" }
 sweeploom-rules = { path = "crates/sweeploom-rules", version = "0.1.0" }
 sweeploom-exec = { path = "crates/sweeploom-exec", version = "0.1.0" }
@@ -44,6 +47,7 @@ sweeploom-general = { path = "crates/sweeploom-general", version = "0.1.0" }
 sweeploom-browser = { path = "crates/sweeploom-browser", version = "0.1.0" }
 sweeploom-history = { path = "crates/sweeploom-history", version = "0.1.0" }
 sweeploom-macos = { path = "crates/sweeploom-macos", version = "0.1.0" }
+sweeploom-vault = { path = "crates/sweeploom-vault", version = "0.1.0" }
 
 weavatrix-scan = { version = "0.5.3", default-features = false }
 weavatrix-git = { version = "0.3.4", default-features = false }

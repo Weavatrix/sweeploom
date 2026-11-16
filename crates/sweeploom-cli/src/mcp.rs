@@ -105,7 +105,10 @@ fn server() -> McpServer {
         cleanup_candidates,
         explain_candidate,
         list_browser,
-        apply_cleanup
+        apply_cleanup,
+        crate::mcp_vault::vault_items,
+        crate::mcp_vault::vault_token,
+        crate::mcp_vault::vault_create_passkey
     ])
 }
 
@@ -165,10 +168,71 @@ mod tests {
                     "{} is WriteClass::Read but is served without readOnlyHint",
                     tool.id
                 ),
-                WriteClass::McpGated | WriteClass::CliWrite => {
+                WriteClass::McpGated | WriteClass::CliWrite | WriteClass::HumanGate => {
                     assert!(!read_only, "{} writes but is served as read-only", tool.id)
                 }
             }
         }
+    }
+
+    #[test]
+    fn vault_token_requires_a_person_and_rejects_confirm() {
+        let _lock = crate::mcp_vault::env_lock();
+        let root = std::env::temp_dir().join(format!("sweeploom-mcp-vault-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        sweeploom_vault::set_app_data_override(Some(root.clone()));
+        crate::mcp_vault::set_wait_ms(Some(4_000));
+        let _reset = VaultTestGuard;
+        let folder = root.join("vault");
+        sweeploom_vault::create_with(&folder, "test-pass-ok", sweeploom_vault::KdfParams::FAST)
+            .unwrap();
+        let dek = sweeploom_vault::unlock(&folder, "test-pass-ok").unwrap();
+        sweeploom_vault::put_token(&folder, &dek, "openai", "super-secret-token").unwrap();
+        sweeploom_vault::Layout::current()
+            .save_session(&folder, &dek)
+            .unwrap();
+        let pending = sweeploom_vault::Layout::current().pending_dir();
+        std::thread::spawn(move || {
+            for _ in 0..150 {
+                if let Ok(rows) = sweeploom_vault::pending(&pending)
+                    && let Some(row) = rows.first()
+                {
+                    let _ = sweeploom_vault::approve(&pending, &row.id);
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+        });
+        let text = call_tool(
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"vault_token","arguments":{"name":"openai"}}}"#,
+        );
+        assert!(text.contains("super-secret-token"), "{text}");
+        let refused = call_tool(
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"vault_token","arguments":{"name":"openai","confirm":true}}}"#,
+        );
+        assert!(refused.contains("invalid arguments"), "{refused}");
+        assert!(!refused.contains("super-secret-token"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    struct VaultTestGuard;
+
+    impl Drop for VaultTestGuard {
+        fn drop(&mut self) {
+            sweeploom_vault::set_app_data_override(None);
+            crate::mcp_vault::set_wait_ms(None);
+        }
+    }
+
+    fn call_tool(message: &str) -> String {
+        let mut server = server();
+        let mut output = Vec::new();
+        mcport::serve_message(&mut server, message, &mut output).unwrap();
+        let response: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        response["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or("")
+            .to_owned()
     }
 }

@@ -4,6 +4,7 @@
 //!
 //! - **CLI** (`sweeploom`) is for hands. `--apply` is the consent.
 //! - **MCP** (`sweeploom mcp`) is for agents. Apply requires `confirm=true`.
+//!   A vault token or a new passkey waits until a person approves on this machine.
 //!
 //! Neither surface terminates live agents. Neither rewrites `AGENTS.md`.
 //!
@@ -44,10 +45,14 @@ mod cmd_browser;
 mod cmd_clean;
 mod cmd_companion;
 mod cmd_companion_install;
+mod cmd_osv;
 mod cmd_projects;
 mod cmd_sessions;
+mod cmd_vault;
 #[cfg(feature = "mcp")]
 mod mcp;
+#[cfg(feature = "mcp")]
+mod mcp_vault;
 
 pub use api::{
     AiChildView, AiStoreView, ApplyReport, ApplyRequest, BrowserView, CandidateView, DiskInventory,
@@ -81,6 +86,7 @@ pub fn run_cli(args: impl Iterator<Item = String>) {
             }
         }
         "browser" => cmd_browser::run(),
+        "osv" => cmd_osv::run(),
         "companion-host" => cmd_companion::run(),
         "companion-install" => cmd_companion_install::run(args),
         "scan" => cmd_scan(&arg_root(args.next())),
@@ -91,6 +97,7 @@ pub fn run_cli(args: impl Iterator<Item = String>) {
             let root = rest.into_iter().find(|item| item != "--apply");
             cmd_clean::run(&arg_root(root), apply);
         }
+        "vault" => cmd_vault::run(args),
         "help" | "--help" | "-h" => print_help(),
         other => {
             eprintln!("unknown command: {other}");
@@ -117,11 +124,13 @@ Usage:
   sweeploom bench
   sweeploom mcp [--list]
   sweeploom browser
+  sweeploom osv
   sweeploom companion-host
   sweeploom companion-install [--chromium-id ID from edge://extensions]
   sweeploom scan [path]
   sweeploom projects [path]
   sweeploom clean [path] [--apply]
+  sweeploom vault init|unlock|lock|put-token|items|pending|approve|deny|pin|sync|watch|bind-prf|unlock-prf
 "
     );
 }

@@ -33,6 +33,7 @@ const CLI_REF: [string, string][] = [
   ["sweeploom clean [path] [--apply]", "List generated cleanup candidates; --apply deletes pre-selected SAFE rows after revalidation."],
   ["sweeploom ai", "AI tool stores under home: classes, sizes, always-on token estimates. Never deletes."],
   ["sweeploom browser", "Browser process pressure; tab activity via the companion."],
+  ["sweeploom osv", "Known OSV advisories for named packages on this machine. Sends name, version, and ecosystem to api.osv.dev."],
   ["sweeploom bench", "With vs without SweepLoom on a fixed gold store."],
   ["sweeploom mcp [--list]", "Serve MCP over stdio (for hosts). --list prints the tool contract instead."],
   ["sweeploom companion-install [--chromium-id ID]", "Register the browser companion's native messaging host."],

@@ -16,6 +16,8 @@ pub enum WriteClass {
     CliWrite,
     /// MCP write. Requires `confirm=true` after a review tool.
     McpGated,
+    /// Blocks until a person on this machine approves. No `confirm` argument.
+    HumanGate,
 }
 
 /// One command that CLI, MCP, or both may run.
@@ -94,6 +96,24 @@ pub const TOOLS: &[Tool] = &[
         writes: WriteClass::McpGated,
     },
     Tool {
+        id: "vault_items",
+        cli: Some("vault"),
+        mcp: true,
+        writes: WriteClass::Read,
+    },
+    Tool {
+        id: "vault_token",
+        cli: Some("vault"),
+        mcp: true,
+        writes: WriteClass::HumanGate,
+    },
+    Tool {
+        id: "vault_create_passkey",
+        cli: Some("vault"),
+        mcp: true,
+        writes: WriteClass::HumanGate,
+    },
+    Tool {
         id: "clean_apply",
         cli: Some("clean"),
         mcp: false,
@@ -133,6 +153,7 @@ pub fn print_catalog() {
             WriteClass::Read => "read",
             WriteClass::CliWrite => "cli-write",
             WriteClass::McpGated => "mcp-confirm",
+            WriteClass::HumanGate => "approve",
         };
         println!("  {:<22} {writes:<12} {surface}", tool.id);
     }
@@ -153,7 +174,10 @@ mod tests {
     fn mcp_writes_only_through_confirm() {
         for tool in mcp_tools() {
             assert!(
-                matches!(tool.writes, WriteClass::Read | WriteClass::McpGated),
+                matches!(
+                    tool.writes,
+                    WriteClass::Read | WriteClass::McpGated | WriteClass::HumanGate
+                ),
                 "{} has {:?}",
                 tool.id,
                 tool.writes
@@ -265,6 +289,9 @@ mod tests {
                 "explain_candidate",
                 "list_browser",
                 "apply_cleanup",
+                "vault_items",
+                "vault_token",
+                "vault_create_passkey",
             ]
         );
     }

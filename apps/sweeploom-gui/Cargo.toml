@@ -30,6 +30,7 @@ sweeploom-process = { workspace = true }
 sweeploom-session = { workspace = true }
 sweeploom-storage = { workspace = true }
 sweeploom-network = { workspace = true }
+sweeploom-osv = { workspace = true }
 sweeploom-dev = { workspace = true }
 sweeploom-exec = { workspace = true }
 sweeploom-general = { workspace = true }
@@ -37,11 +38,13 @@ sweeploom-history = { workspace = true }
 sweeploom-ai = { workspace = true }
 sweeploom-browser = { workspace = true }
 sweeploom-macos = { workspace = true }
+sweeploom-vault = { workspace = true }
 weavatrix-git = { workspace = true, optional = true }
 crossbeam-channel = { workspace = true }
 eframe = { workspace = true }
 egui = { workspace = true }
 egui_extras = { workspace = true }
+arboard = "3.6.1"
 image = { version = "0.25.6", default-features = false, features = ["png"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

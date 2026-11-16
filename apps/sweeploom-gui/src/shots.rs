@@ -38,7 +38,7 @@ struct Tour {
 
 static TOUR: Mutex<Option<Option<Tour>>> = Mutex::new(None);
 
-const SCREENS: [(&str, Nav, Option<usize>); 18] = [
+const SCREENS: [(&str, Nav, Option<usize>); 19] = [
     ("overview", Nav::Overview, None),
     ("overview-lower", Nav::Overview, Some(PAGE)),
     ("sessions", Nav::Sessions, None),
@@ -56,6 +56,7 @@ const SCREENS: [(&str, Nav, Option<usize>); 18] = [
     ("explorer", Nav::Explorer, None),
     ("browser", Nav::Browser, None),
     ("ai", Nav::Ai, None),
+    ("vault", Nav::Vault, None),
     ("settings", Nav::Settings, None),
 ];
 
