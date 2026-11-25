@@ -13,7 +13,8 @@ sweeploom = { git = "https://github.com/Weavatrix/sweeploom" }
 ```
 
 Prefer this facade. Internal crates (`sweeploom-core`, `sweeploom-session`,
-…) are workspace members the facade depends on.
+…) are workspace members the facade depends on. To embed only host load and a
+space summary, use `sweeploom-workstation` ([LIBRARY-WORKSTATION.md](LIBRARY-WORKSTATION.md)).
 
 ## Classify names (no I/O)
 

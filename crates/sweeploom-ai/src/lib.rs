@@ -43,6 +43,9 @@ pub fn discover_stores(locations: &UserLocations) -> Vec<AiStore> {
         ("grok", locations.home.join(".grok")),
         ("weavatrix", locations.home.join(".weavatrix")),
     ];
+    if let Some(desktop) = claude_desktop_dir(locations) {
+        candidates.push(("claude-desktop", desktop));
+    }
     if let Some(roaming) = std::env::var_os("APPDATA") {
         candidates.push(("cursor", PathBuf::from(roaming).join("Cursor")));
     }
@@ -51,6 +54,15 @@ pub fn discover_stores(locations: &UserLocations) -> Vec<AiStore> {
         .filter(|(_, path)| path.exists())
         .map(|(tool, path)| AiStore { tool, path })
         .collect()
+}
+
+/// Claude Desktop's application folder: chats live on the server, but its local
+/// virtual machine image and Chromium caches can be the largest agent footprint.
+fn claude_desktop_dir(locations: &UserLocations) -> Option<PathBuf> {
+    if cfg!(target_os = "macos") {
+        return Some(locations.home.join("Library/Application Support/Claude"));
+    }
+    std::env::var_os("APPDATA").map(|roaming| PathBuf::from(roaming).join("Claude"))
 }
 
 #[cfg(test)]
@@ -104,6 +116,33 @@ mod tests {
             stores
                 .iter()
                 .any(|item| item.path.ends_with(".claude-server-commander")),
+            "{stores:?}"
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn discover_finds_claude_desktop_on_macos() {
+        let home = std::env::temp_dir().join(format!(
+            "sweeploom-ai-desktop-{}-{:?}",
+            std::process::id(),
+            std::time::SystemTime::now()
+        ));
+        std::fs::create_dir_all(home.join("Library/Application Support/Claude/vm_bundles"))
+            .unwrap();
+        let locations = UserLocations {
+            downloads: None,
+            temp: home.join("tmp"),
+            cache: None,
+            app_config: home.join("cfg"),
+            app_data: home.join("data"),
+            home: home.clone(),
+        };
+        let stores = discover_stores(&locations);
+        let _ = std::fs::remove_dir_all(&home);
+        assert!(
+            stores.iter().any(|item| item.tool == "claude-desktop"
+                && item.path.ends_with("Application Support/Claude")),
             "{stores:?}"
         );
     }

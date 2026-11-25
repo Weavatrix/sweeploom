@@ -22,7 +22,7 @@ SweepLoom does not vendor, fork, or relicense them.
 
 ## Crate map
 
-Seventeen workspace crates:
+Eighteen workspace crates:
 
 ```text
 sweeploom-core        no OS APIs, no egui
@@ -40,6 +40,7 @@ sweeploom-browser     companion protocol: tab heat, discard, Later
 sweeploom-history     bounded in-memory observed history
 sweeploom-macos       AppKit/Foundation/libc bridge for the App Store edition
 sweeploom-vault       encrypted tokens, passkeys, and fast-forward file pins
+sweeploom-workstation host load, storage catalog, bounded space summary
 sweeploom (cli)       CLI, MCP server, Rust library facade
 sweeploom-gui         egui + eframe (glow)
 ```

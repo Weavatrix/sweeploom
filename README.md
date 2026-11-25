@@ -226,6 +226,7 @@ and [docs/BENCHMARKS-LIVE.md](docs/BENCHMARKS-LIVE.md).
 | [MCP-CHATS-AGENTS.md](docs/MCP-CHATS-AGENTS.md) | Agent chats C–E: token tax, idle Cursor, folder map |
 | [PLUGIN.md](docs/PLUGIN.md) | Codex plugin: install, skills, layout |
 | [LIBRARY.md](docs/LIBRARY.md) | Rust library examples |
+| [LIBRARY-WORKSTATION.md](docs/LIBRARY-WORKSTATION.md) | Host load and space summary for embedding apps |
 | [SAFETY.md](docs/SAFETY.md) | Safety model, what the classes mean, MCP gate |
 | [CLEANUP.md](docs/CLEANUP.md) | Desktop Cleanup sources and actions |
 | [MACOS.md](docs/MACOS.md) | Signed macOS app bundle; Mac App Store edition |

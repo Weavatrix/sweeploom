@@ -201,6 +201,13 @@ fn is_cache(leaf: &str) -> bool {
             | "temp"
             | "statsig"
             | "mcp-needs-auth-cache.json"
+            | "gpucache"
+            | "gpupersistentcache"
+            | "dawngraphitecache"
+            | "dawnwebgpucache"
+            | "graphitedawncache"
+            | "shadercache"
+            | "grshadercache"
     ) || has_segment(leaf, "cache")
         || has_segment(leaf, "caches")
         || has_segment(leaf, "cacheddata")
@@ -223,6 +230,7 @@ pub(crate) fn is_history(leaf: &str) -> bool {
         leaf,
         "history" | "history.jsonl" | "sessions" | "archived_sessions" | "transcripts" | "projects"
     ) || leaf.ends_with(".jsonl")
+        || leaf.ends_with("-sessions")
 }
 
 fn is_context(leaf: &str) -> bool {

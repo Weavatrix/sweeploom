@@ -25,6 +25,10 @@ pub struct HostMemory {
     pub used_bytes: u64,
     /// Available physical RAM.
     pub available_bytes: u64,
+    /// Total swap space. Zero when the OS reports none or the refresh skipped swap.
+    pub swap_total_bytes: u64,
+    /// Used swap space.
+    pub swap_used_bytes: u64,
 }
 
 /// Host CPU snapshot.
@@ -143,7 +147,7 @@ fn collect_snapshot(
 
 fn quiet_kind() -> RefreshKind {
     RefreshKind::nothing()
-        .with_memory(MemoryRefreshKind::nothing().with_ram())
+        .with_memory(MemoryRefreshKind::nothing().with_ram().with_swap())
         .with_cpu(sysinfo::CpuRefreshKind::nothing().with_cpu_usage())
 }
 
@@ -161,6 +165,8 @@ pub fn host_memory(system: &System) -> HostMemory {
         total_bytes: system.total_memory(),
         used_bytes: system.used_memory(),
         available_bytes: system.available_memory(),
+        swap_total_bytes: system.total_swap(),
+        swap_used_bytes: system.used_swap(),
     }
 }
 

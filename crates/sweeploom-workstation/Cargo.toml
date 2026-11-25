@@ -1,0 +1,23 @@
+[package]
+name = "sweeploom-workstation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+publish = true
+description = "Host load and a bounded where-did-the-space-go summary for embedding applications"
+
+[lints]
+workspace = true
+
+[dependencies]
+sweeploom-core = { workspace = true }
+sweeploom-platform = { workspace = true }
+sweeploom-process = { workspace = true }
+sweeploom-session = { workspace = true }
+sweeploom-storage = { workspace = true }
+sweeploom-dev = { workspace = true }
+sweeploom-ai = { workspace = true }

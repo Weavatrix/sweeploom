@@ -3613,6 +3613,7 @@ dependencies = [
  "sweeploom-session",
  "sweeploom-storage",
  "sweeploom-vault",
+ "sweeploom-workstation",
  "tray-icon",
  "weavatrix-git",
 ]
@@ -3711,6 +3712,19 @@ dependencies = [
  "sweeploom-platform",
  "thiserror 2.0.21",
  "zeroize",
+]
+
+[[package]]
+name = "sweeploom-workstation"
+version = "0.1.0"
+dependencies = [
+ "sweeploom-ai",
+ "sweeploom-core",
+ "sweeploom-dev",
+ "sweeploom-platform",
+ "sweeploom-process",
+ "sweeploom-session",
+ "sweeploom-storage",
 ]
 
 [[package]]

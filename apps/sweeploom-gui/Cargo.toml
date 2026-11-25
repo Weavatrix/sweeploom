@@ -39,6 +39,7 @@ sweeploom-ai = { workspace = true }
 sweeploom-browser = { workspace = true }
 sweeploom-macos = { workspace = true }
 sweeploom-vault = { workspace = true }
+sweeploom-workstation = { workspace = true }
 weavatrix-git = { workspace = true, optional = true }
 crossbeam-channel = { workspace = true }
 eframe = { workspace = true }

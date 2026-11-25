@@ -20,7 +20,7 @@ use app_paths::{app_caches, downloads};
 pub(super) fn discover(home: &Path, pane: Pane) -> Listing {
     let mut listing = Listing::default();
     let mut seen = HashSet::new();
-    for rule in RULES.iter().filter(|rule| rule.pane == pane) {
+    for rule in RULES.iter().filter(|rule| catalog::pane(rule) == pane) {
         descend(
             home,
             &home.join(rule.path),

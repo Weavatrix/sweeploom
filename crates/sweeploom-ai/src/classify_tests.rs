@@ -108,3 +108,21 @@ fn naive_secret_is_the_old_substring_rule_not_production() {
     assert_eq!(classify_name("password-reset.md"), AiClass::Other);
     assert_eq!(classify_name("token.txt"), AiClass::Secret);
 }
+
+#[test]
+fn claude_desktop_chromium_caches_and_session_folders_classify() {
+    for name in [
+        "GPUCache",
+        "DawnGraphiteCache",
+        "DawnWebGPUCache",
+        "Code Cache",
+        "ShaderCache",
+    ] {
+        assert_eq!(classify_name(name), AiClass::Cache, "{name}");
+    }
+    for name in ["claude-code-sessions", "local-agent-mode-sessions"] {
+        assert_eq!(classify_name(name), AiClass::History, "{name}");
+    }
+    assert_eq!(classify_name("vm_bundles"), AiClass::Other);
+    assert_eq!(classify_name("session-env"), AiClass::Other);
+}
