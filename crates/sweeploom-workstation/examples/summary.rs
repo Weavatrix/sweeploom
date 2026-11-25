@@ -31,8 +31,9 @@ fn main() {
     }
     for session in &load.sessions {
         println!(
-            "  {} ×{} {:.1} GiB {:.0}%",
+            "  {} {} ×{} {:.1} GiB {:.0}%",
             session.kind,
+            session.name.as_deref().unwrap_or("-"),
             session.processes,
             gib(session.rss_bytes),
             session.cpu_percent

@@ -35,8 +35,10 @@ for session in &load.sessions {
 }
 ```
 
-Sessions are the heaviest first (resident memory, then CPU). Pass project
-directories to attribute a session to its project.
+Sessions are the heaviest first (resident memory, then CPU). `name` is what a
+person would call one: the outer `.app` bundle or executable of its largest
+member, or `iOS Simulator`. Pass project directories to attribute a session to
+its project.
 
 ## Space summary
 
@@ -74,7 +76,8 @@ if !summary.complete {
 ```
 
 Sizes are allocated blocks. A group's `bytes` sums every measured item; `items`
-lists the largest (8 by default, 1 MiB and up). Chat history is `History`,
+lists the largest (8 by default, 1 MiB and up), and groups under that floor are
+dropped. Chat history is `History`,
 credentials and databases are `Protected`, always-on rules and skills are
 `Context`: none of them is ever `Regenerable`. Build output that a live process
 uses, or whose project has uncommitted work, is `Inspect`. Symlinks and paths
