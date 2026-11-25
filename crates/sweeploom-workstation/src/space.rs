@@ -123,7 +123,8 @@ pub struct SpaceOptions {
     pub project_roots: Vec<PathBuf>,
     /// Items kept per group.
     pub max_items: usize,
-    /// Items smaller than this are summed but not listed.
+    /// Items smaller than this are summed but not listed; groups smaller than
+    /// this are dropped.
     pub min_item_bytes: u64,
 }
 
@@ -176,7 +177,7 @@ pub fn space_summary(locations: &UserLocations, options: &SpaceOptions) -> Space
     }
     // A step that met the deadline stopped early inside itself.
     complete &= !past(options.deadline);
-    groups.retain(|group| group.bytes > 0);
+    groups.retain(|group| group.bytes > 0 && group.bytes >= options.min_item_bytes);
     groups.sort_by_key(|item| std::cmp::Reverse(item.bytes));
     SpaceSummary {
         started_at,

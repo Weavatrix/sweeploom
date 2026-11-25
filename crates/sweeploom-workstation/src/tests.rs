@@ -178,3 +178,41 @@ fn small_items_are_summed_but_not_listed() {
     assert!(caches.items.iter().all(|item| item.bytes >= 1024 * 1024));
     assert!(caches.bytes > caches.items.iter().map(|item| item.bytes).sum::<u64>());
 }
+
+#[test]
+fn sessions_are_named_after_their_app_bundle_or_the_simulator() {
+    use std::path::Path;
+    assert_eq!(
+        crate::load::process_name(Path::new("/Applications/Xcode.app/Contents/MacOS/Xcode")),
+        Some("Xcode".to_owned())
+    );
+    assert_eq!(
+        crate::load::process_name(Path::new(
+            "/Applications/Cursor.app/Contents/Frameworks/Cursor Helper (Renderer).app/Contents/MacOS/x"
+        )),
+        Some("Cursor".to_owned())
+    );
+    assert_eq!(
+        crate::load::process_name(Path::new(
+            "/Library/Developer/CoreSimulator/Volumes/iOS_23A/RuntimeRoot/System/Library/CoreServices/SpringBoard.app/SpringBoard"
+        )),
+        Some("iOS Simulator".to_owned())
+    );
+    assert_eq!(
+        crate::load::process_name(Path::new("/opt/homebrew/bin/node")),
+        Some("node".to_owned())
+    );
+}
+
+#[test]
+fn groups_smaller_than_the_listing_floor_are_dropped() {
+    let home = Home::new("floor");
+    home.file(".npm/_logs/a.log", 4_000);
+    let summary = space_summary(&home.locations(), &SpaceOptions::default());
+    assert!(
+        summary
+            .groups
+            .iter()
+            .all(|group| group.bytes >= 1024 * 1024)
+    );
+}
