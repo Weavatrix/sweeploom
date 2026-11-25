@@ -19,7 +19,7 @@ pub use gold::{
     GOLD_DUMP, GOLD_HISTORY_AS_PROMPT, GOLD_STORE, GOLD_WITH, GoldLeaf, GoldTax, gold_tax,
 };
 pub use inventory::{Limits, StoreEntry, StoreInventory, list_store};
-pub use offers::{AiEntry, AiOffer, inspect_offers};
+pub use offers::{AiEntry, AiOffer, inspect_offers, inspect_store};
 
 /// Known on-disk AI session roots. Presence does not mean it is safe to delete.
 #[derive(Clone, Debug, PartialEq, Eq)]

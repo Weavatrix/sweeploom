@@ -80,7 +80,9 @@ credentials and databases are `Protected`, always-on rules and skills are
 uses, or whose project has uncommitted work, is `Inspect`. Symlinks and paths
 outside the home folder are not followed.
 
-The summary measures and never deletes. On this author's Mac, with three
+The deadline is checked between locations: one location already being walked is
+finished, so a summary can overrun by the time one large store takes. The
+summary measures and never deletes. On this author's Mac, with three
 projects, the whole summary took about 30 seconds; most of it is the Codex
 store. Callers decide when a walk of that size is welcome.
 

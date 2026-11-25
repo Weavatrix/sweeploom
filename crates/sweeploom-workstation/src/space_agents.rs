@@ -3,18 +3,22 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use sweeploom_ai::{AiClass, inspect_offers};
+use sweeploom_ai::{AiClass, discover_stores, inspect_store};
 use sweeploom_core::DeletionStrategy;
 use sweeploom_dev::collect_review;
 use sweeploom_platform::UserLocations;
 use sweeploom_process::ProcessSampler;
 
-use crate::space::{SpaceGroup, SpaceItem, SpaceItemKind, SpaceOptions, SpaceSection, group};
+use crate::space::{SpaceGroup, SpaceItem, SpaceItemKind, SpaceOptions, SpaceSection, group, past};
 
 /// One group per discovered agent store, children classified by name only.
 pub(crate) fn agent_groups(locations: &UserLocations, options: &SpaceOptions) -> Vec<SpaceGroup> {
     let mut groups: Vec<SpaceGroup> = Vec::new();
-    for offer in inspect_offers(locations) {
+    for (id, store) in (20_000_u64..).zip(discover_stores(locations)) {
+        if past(options.deadline) {
+            break;
+        }
+        let offer = inspect_store(id, store);
         let tool = match &offer.candidate.owner {
             sweeploom_core::CandidateOwner::Application(tool) => tool.clone(),
             _ => "agent".to_owned(),

@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use crate::classify::{AiClass, classify_name};
-use crate::discover_stores;
 use crate::inventory::{Limits, StoreEntry, list_store};
+use crate::{AiStore, discover_stores};
 
 /// One inspect-only AI store row, plus classified children.
 #[derive(Clone, Debug)]
@@ -49,6 +49,12 @@ pub fn inspect_offers(locations: &UserLocations) -> Vec<AiOffer> {
         offers.push(offer_from_store(id, store.tool, store.path));
     }
     offers
+}
+
+/// Review rows for one discovered store, so a caller can stop between stores.
+#[must_use]
+pub fn inspect_store(id: u64, store: AiStore) -> AiOffer {
+    offer_from_store(id, store.tool, store.path)
 }
 
 fn offer_from_store(id: u64, tool: &str, path: PathBuf) -> AiOffer {
